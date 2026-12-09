@@ -106,3 +106,15 @@ Zum Schluss in den *Einstellungen* auf **Abmelden** – das meldet dich auch bei
 
 ## Updates
 Neue Versionen bekommst du als ZIP. Hochladen wie in Schritt 2.3 (vorhandene Dateien werden ersetzt) – **`js/config.js` dabei nicht überschreiben**.
+
+Im Update-ZIP ist `js/config.js` absichtlich **nicht** enthalten – du kannst also einfach alles hochladen. Danach die App einmal neu laden (am iPhone: App schließen und wieder öffnen).
+
+### Version 2 – was ist neu
+- Zeitraster mit Uhrzeiten und Pausen (Einstellungen → Zeitraster)
+- Pausenaufsichten: in der Vorlage oder direkt in der Woche, Ort optional
+- Doppelstunden selbst verbinden (Vorlage oder ⛓ in der Woche), pro Woche trennbar (✂)
+- Kacheln: direkt hineinschreiben; Inhalt wählbar unter „Kachel anpassen“
+- Verschieben: Kachel oben anfassen und ziehen (nur diese Woche, belegte Plätze tauschen). Am iPhone: Stunde öffnen → „Verschieben …“
+- Kachelfarbe = Fach, Klassen-Etikett mit eigener Farbe
+- Links (Web, OneNote, andere Stunden) und Dateianhänge (landen in deinem OneDrive unter Apps → Anhänge)
+- Reflexion kurz und eingeklappt; „Für nächstes Mal“ erscheint bei der nächsten Stunde dieser Klasse

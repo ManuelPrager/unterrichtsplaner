@@ -1,0 +1,320 @@
+import { h, autoGrow, debounce, uid, toast, safeUrl, fmtSize } from '../util.js';
+import { store, dayTiles, knownSchwerpunkte, knownRooms, previousHint, nextNo, moveLessons, lessonNos, slotFor } from '../store.js';
+import { parseYmd, weekKey, weekday, DAYS, DAYS_LONG, fmtDM, weekNo, mondayOf, addDays, ymd } from '../dates.js';
+import { subjectStyle, subjectLabel, klassLabel, klassChip, stufeText, periodText, timeText, svgIcon, isOneNote } from './common.js';
+import { dialog } from './week.js';
+import { uploadFile, deleteFile, MAX_SIZE } from '../files.js';
+
+export function renderLesson(root, date, period) {
+  period = Number(period);
+  const doc = store.doc;
+  const d = parseYmd(date);
+  const wk = weekKey(d);
+  const entry = dayTiles(doc, date).find((e) => e.periods.includes(period));
+
+  if (!entry) {
+    root.replaceChildren(h('section', { class: 'page' },
+      h('p', null, 'Zu dieser Zeit ist keine Stunde eingetragen.'),
+      h('a', { class: 'btn', href: `#/woche/${wk}` }, 'Zurück zur Woche')));
+    return;
+  }
+  const { slot, periods } = entry;
+  if (slot.period !== period) { location.replace(`#/stunde/${date}/${slot.period}`); return; }
+  const key = slot.key;
+  const rerender = () => renderLesson(root, date, period);
+  const write = (patch, opts) => store.editSlot(slot, patch, opts);
+  const lesson = () => store.doc.lessons[key] || {};
+  const l = lesson();
+  const ab = doc.weeks[wk]?.ab;
+  const txt = (field, el, ms = 400) => {
+    const w = debounce((v) => write({ [field]: v }), ms);
+    el.addEventListener('input', () => w(el.value));
+    el.addEventListener('change', () => { w.cancel(); write({ [field]: el.value }); });
+    return el;
+  };
+
+  // ── Kopf ──
+  const spList = 'sp-list';
+  const st = stufeText(slot.klass);
+  const head = h('header', { class: 'lesson-head', style: subjectStyle(slot.subject) },
+    h('div', { class: 'crumbs' },
+      h('a', { href: `#/woche/${wk}` }, `KW ${weekNo(wk)}${ab ? ' · ' + ab + '-Woche' : ''}`),
+      ' › ', `${DAYS_LONG[weekday(d) - 1]} ${fmtDM(d)} › ${periodText(periods)} · ${timeText(doc, periods)}`),
+    h('div', { class: 'row gap16 start' },
+      h('div', { class: 'color-bar' }),
+      h('div', { class: 'grow stack gap8' },
+        txt('thema', h('input', { class: 'title-input', placeholder: 'Thema der Stunde', value: l.thema || '', 'aria-label': 'Thema der Stunde' })),
+        h('div', { class: 'row gap8 wrap' },
+          h('span', { class: 'chip subject' }, subjectLabel(slot.subject, true)),
+          klassChip(slot.klass, true),
+          st ? h('span', { class: 'chip' }, st) : null,
+          periods.length > 1 ? h('span', { class: 'chip' }, 'Doppelstunde') : null,
+          h('label', { class: 'chip input-chip' }, 'Raum: ',
+            txt('raum', h('input', { list: 'rooms', value: slot.raum || '', placeholder: '–', size: 12 }))),
+          h('datalist', { id: 'rooms' }, knownRooms(doc).map((r) => h('option', { value: r }))),
+          h('label', { class: 'chip input-chip' }, 'Schwerpunkt: ',
+            txt('schwerpunkt', h('input', { list: spList, value: l.schwerpunkt || '', placeholder: 'frei eingeben', size: 14 }))),
+          h('datalist', { id: spList }, knownSchwerpunkte(doc, slot.subject).map((s) => h('option', { value: s }))),
+        ),
+      ),
+    ),
+  );
+
+  // ── Aktionen ──
+  const actions = h('div', { class: 'row gap8 wrap lesson-actions' },
+    periods.length > 1
+      ? h('button', { class: 'btn ghost small', onclick: () => { write({ split: true, joinNext: false }); toast('Getrennt – nur diese Woche'); rerender(); } }, '✂ Doppelstunde trennen (diese Woche)')
+      : entry.joinable ? h('button', { class: 'btn ghost small', onclick: () => { write({ joinNext: true, split: false }); rerender(); } }, `⛓ Mit der ${nextNo(doc, period)}. Stunde verbinden`) : null,
+    h('button', { class: 'btn ghost small', onclick: () => openMoveDialog(entry, wk) }, 'Verschieben …'),
+    h('label', { class: 'chk' },
+      h('input', { type: 'checkbox', checked: l.entfaellt, onchange: (e) => write({ entfaellt: e.target.checked }) }),
+      'Stunde entfällt'),
+    slot.extra ? h('button', {
+      class: 'btn ghost small danger', onclick: () => {
+        if (confirm('Diese Zusatzstunde löschen?')) { store.updateLesson(key, { deleted: true, extra: false }); location.hash = `#/woche/${wk}`; }
+      },
+    }, 'Zusatzstunde löschen') : null,
+  );
+
+  // ── Hinweis von letzter Stunde ──
+  const prev = previousHint(doc, slot);
+  const [pd, pp] = prev ? prev.key.split('_') : [];
+  const hint = prev ? h('div', { class: 'prev-hint' },
+    h('b', null, 'Für nächstes Mal (', h('a', { href: `#/stunde/${pd}/${pp}` }, `${fmtDM(parseYmd(pd))}${prev.thema ? ': ' + prev.thema : ''}`), '):'),
+    h('span', null, prev.text)) : null;
+
+  // ── Planung ──
+  const ziel = autoGrow(txt('ziel', h('textarea', { rows: 2, placeholder: 'Was sollen die SuS am Ende können?', value: l.ziel || '' })));
+
+  const ablaufWrap = h('div');
+  const renderAblauf = () => {
+    const rows = (lesson().ablauf && lesson().ablauf.length) ? lesson().ablauf.map((r) => ({ ...r })) : [{ id: uid(), zeit: '', phase: '', inhalt: '', material: '' }];
+    const save = debounce(() => write({ ablauf: rows.map((r) => ({ ...r })) }), 400);
+    const sum = () => rows.reduce((a, r) => a + (parseInt(r.zeit, 10) || 0), 0);
+    const sumEl = h('span', { class: 'muted small' });
+    const updSum = () => (sumEl.textContent = sum() ? `Summe: ${sum()} von ${periods.length * 50} min` : '');
+    updSum();
+    const cellInput = (r, field, ph, cls) => h('input', {
+      class: cls || '', value: r[field] || '', placeholder: ph, 'aria-label': ph,
+      oninput: (e) => { r[field] = e.target.value; if (field === 'zeit') updSum(); save(); },
+    });
+    const table = h('table', { class: 't' },
+      h('thead', null, h('tr', null,
+        h('th', { scope: 'col', class: 'w-zeit' }, 'Zeit'), h('th', { scope: 'col', class: 'w-phase' }, 'Phase'),
+        h('th', { scope: 'col' }, 'Inhalt'), h('th', { scope: 'col', class: 'w-mat' }, 'Material'), h('th', { scope: 'col', class: 'w-x' }, h('span', { class: 'sr' }, 'Löschen')))),
+      h('tbody', null, rows.map((r, i) => h('tr', null,
+        h('td', null, cellInput(r, 'zeit', 'min', 'num')),
+        h('td', null, cellInput(r, 'phase', 'Phase')),
+        h('td', null, cellInput(r, 'inhalt', 'Inhalt')),
+        h('td', null, cellInput(r, 'material', 'Material')),
+        h('td', null, h('button', { class: 'x-btn', 'aria-label': 'Zeile löschen', onclick: () => { save.cancel(); rows.splice(i, 1); write({ ablauf: rows }); renderAblauf(); } }, '×')),
+      ))),
+    );
+    ablaufWrap.replaceChildren(
+      h('div', { class: 'table-scroll' }, table),
+      h('div', { class: 'row gap16' },
+        h('button', { class: 'link-btn', onclick: () => { save.cancel(); rows.push({ id: uid(), zeit: '', phase: '', inhalt: '', material: '' }); write({ ablauf: rows }); renderAblauf(); } }, '+ Zeile hinzufügen'),
+        sumEl),
+    );
+  };
+  renderAblauf();
+
+  const notizen = autoGrow(txt('notizen', h('textarea', { rows: 4, class: 'notes', placeholder: 'Freie Notizen: Ideen, Differenzierung, To-dos …', value: l.notizen || '' })));
+  const material = txt('material', h('input', { placeholder: 'z. B. Laptopwagen 2, AB Passwörter', value: l.material || '' }));
+  const hue = txt('hue', h('input', { placeholder: 'Hausübung', value: l.hue || '' }));
+
+  const planning = h('section', { class: 'plan stack gap18' },
+    hint,
+    h('div', { class: 'stack gap6' }, h('h2', { class: 'label' }, 'Ziel'), ziel),
+    h('div', { class: 'stack gap8' }, h('h2', { class: 'label' }, 'Ablauf'), ablaufWrap),
+    h('div', { class: 'stack gap8' }, h('h2', { class: 'label' }, 'Notizen'), notizen),
+    h('div', { class: 'row gap16 wrap two' },
+      h('div', { class: 'stack gap6 grow' }, h('h2', { class: 'label' }, 'Material'), material),
+      h('div', { class: 'stack gap6 grow' }, h('h2', { class: 'label' }, 'Hausübung'), hue)),
+  );
+
+  const side = h('div', { class: 'lesson-side stack gap16' }, linksCard(slot, write, lesson, rerender), reflectionCard(doc, write, lesson));
+
+  root.replaceChildren(h('section', { class: 'page lesson' }, head, actions, h('div', { class: 'lesson-cols' }, planning, side)));
+}
+
+// ── Links & Anhänge ─────────────────────────────────────────
+
+function linksCard(slot, write, lesson, rerender) {
+  const links = lesson().links || [];
+  const files = lesson().files || [];
+  const setLinks = (next) => { write({ links: next }); rerender(); };
+
+  const linkRows = links.map((x) => {
+    const internal = x.url.startsWith('#/');
+    return h('div', { class: 'att-row' },
+      svgIcon(internal ? 'open' : isOneNote(x.url) ? 'note' : 'link', 16),
+      h('a', internal ? { href: x.url, class: 'grow' } : { href: x.url, target: '_blank', rel: 'noopener noreferrer', class: 'grow' }, x.title || x.url),
+      h('button', { class: 'x-btn', 'aria-label': `Link ${x.title || x.url} entfernen`, onclick: () => setLinks(links.filter((y) => y.id !== x.id)) }, '×'));
+  });
+
+  let url = '', title = '';
+  const addLink = h('form', {
+    class: 'stack gap6', onsubmit: (e) => {
+      e.preventDefault();
+      const u = safeUrl(url);
+      if (!u) { alert('Bitte einen Link einfügen, der mit https:// oder onenote: beginnt.'); return; }
+      setLinks([...links, { id: uid(), url: u, title: title || (isOneNote(u) ? 'OneNote-Seite' : u.replace(/^https?:\/\//, '').slice(0, 60)) }]);
+    },
+  },
+  h('input', { placeholder: 'Link einfügen (Web, OneNote, OneDrive …)', 'aria-label': 'Link-Adresse', oninput: (e) => (url = e.target.value) }),
+  h('div', { class: 'row gap6' },
+    h('input', { class: 'grow', placeholder: 'Bezeichnung (optional)', 'aria-label': 'Bezeichnung', oninput: (e) => (title = e.target.value.trim()) }),
+    h('button', { class: 'btn small' }, 'Hinzufügen')));
+
+  const fileRows = files.map((f) => h('div', { class: 'att-row' },
+    svgIcon('clip', 16),
+    h('a', { href: f.webUrl, target: '_blank', rel: 'noopener noreferrer', class: 'grow' }, f.name),
+    h('span', { class: 'muted small' }, fmtSize(f.size || 0)),
+    h('button', {
+      class: 'x-btn', 'aria-label': `Anhang ${f.name} löschen`, onclick: async () => {
+        if (!confirm(`„${f.name}“ löschen? Die Datei wird auch aus deinem OneDrive entfernt.`)) return;
+        try { await deleteFile(f.itemId); } catch (err) { if (!confirm(`${err.message}. Trotzdem aus der Liste entfernen?`)) return; }
+        write({ files: (lesson().files || []).filter((y) => y.id !== f.id) }); rerender();
+      },
+    }, '×')));
+
+  const status = h('span', { class: 'muted small', role: 'status' });
+  const fileInput = h('input', {
+    type: 'file', multiple: true, class: 'sr', id: 'att-file', onchange: async (e) => {
+      const list = [...e.target.files];
+      e.target.value = '';
+      for (const file of list) {
+        if (file.size > MAX_SIZE) { alert(`„${file.name}“ ist größer als 100 MB.`); continue; }
+        try {
+          status.textContent = `„${file.name}“ wird hochgeladen …`;
+          const att = await uploadFile(slot.key, file, (p) => (status.textContent = `„${file.name}“ wird hochgeladen … ${Math.round(p * 100)} %`));
+          write({ files: [...(lesson().files || []), att] });
+        } catch (err) { alert(`„${file.name}“: ${err.message}`); }
+      }
+      status.textContent = '';
+      rerender();
+    },
+  });
+  const demo = store.mode === 'demo';
+
+  return h('section', { class: 'panel stack gap10' },
+    h('h2', null, 'Links & Anhänge'),
+    linkRows.length ? h('div', { class: 'stack gap4' }, linkRows) : null,
+    addLink,
+    h('button', { class: 'link-btn', onclick: () => openLessonPicker(slot, (x) => setLinks([...links, x])) }, '+ Andere Stunde verlinken'),
+    h('div', { class: 'divider' }),
+    fileRows.length ? h('div', { class: 'stack gap4' }, fileRows) : null,
+    demo
+      ? h('p', { class: 'muted small' }, 'Dateien anhängen geht nach der Anmeldung – sie werden in deinem OneDrive gespeichert.')
+      : h('div', { class: 'row gap8 wrap' }, h('label', { class: 'btn ghost small', for: 'att-file' }, 'Datei anhängen'), fileInput, status),
+    h('p', { class: 'muted small' }, 'OneNote: In OneNote rechts auf die Seite klicken → „Link zur Seite kopieren“ und hier einfügen.'),
+  );
+}
+
+function openLessonPicker(slot, onPick) {
+  const all = Object.entries(store.doc.lessons)
+    .filter(([k, l]) => k !== slot.key && !l.deleted && !l.hidden && l.thema)
+    .sort((a, b) => b[0].localeCompare(a[0]));
+  const list = h('div', { class: 'pick-list' });
+  const label = (k, l) => {
+    const [date] = k.split('_');
+    const dd = parseYmd(date);
+    return `${DAYS[weekday(dd) - 1]} ${fmtDM(dd)}${dd.getFullYear() !== new Date().getFullYear() ? dd.getFullYear() : ''} · ${subjectLabel(l.subject)} ${klassLabel(l.klass)} · ${l.thema}`;
+  };
+  let dlg;
+  const show = (q) => {
+    const ql = q.toLowerCase();
+    const hits = all.filter(([k, l]) => !ql || label(k, l).toLowerCase().includes(ql)).slice(0, 40);
+    list.replaceChildren(...(hits.length ? hits.map(([k, l]) => h('button', {
+      class: 'pick', type: 'button', onclick: () => {
+        const [date, p] = k.split('_');
+        onPick({ id: uid(), url: `#/stunde/${date}/${p}`, title: label(k, l) });
+        dlg.close();
+      },
+    }, label(k, l))) : [h('p', { class: 'muted small' }, 'Keine Stunde mit diesem Thema gefunden.')]));
+  };
+  dlg = dialog('Andere Stunde verlinken',
+    h('input', { placeholder: 'Suchen: Thema, Klasse, Fach …', oninput: (e) => show(e.target.value), autofocus: true }),
+    list,
+    h('div', { class: 'row end' }, h('button', { class: 'btn ghost', value: 'cancel' }, 'Schließen')));
+  show('');
+}
+
+// ── Verschieben (z. B. am iPhone) ───────────────────────────
+
+function openMoveDialog(entry, wk) {
+  const doc = store.doc;
+  const mon = mondayOf(wk);
+  let day = weekday(parseYmd(entry.slot.date));
+  let p = entry.slot.period;
+  const occupied = () => {
+    const s = slotFor(doc, ymd(addDays(mon, day - 1)), p);
+    return s && s.key !== entry.slot.key ? `${subjectLabel(s.subject)} ${klassLabel(s.klass)}` : '';
+  };
+  const info = h('p', { class: 'muted small' });
+  const upd = () => { const o = occupied(); info.textContent = o ? `Dort ist ${o} – die beiden tauschen den Platz.` : ''; };
+  dialog('Verschieben – nur diese Woche',
+    h('label', { class: 'field' }, 'Tag', h('select', { onchange: (e) => { day = Number(e.target.value); upd(); } },
+      [1, 2, 3, 4, 5].map((x) => h('option', { value: x, selected: x === day }, `${DAYS_LONG[x - 1]} ${fmtDM(addDays(mon, x - 1))}`)))),
+    h('label', { class: 'field' }, 'Stunde', h('select', { onchange: (e) => { p = Number(e.target.value); upd(); } },
+      lessonNos(doc).map((x) => h('option', { value: x, selected: x === p }, `${x}. Stunde`)))),
+    info,
+    h('div', { class: 'row gap8 end' },
+      h('button', { class: 'btn ghost', value: 'cancel' }, 'Abbrechen'),
+      h('button', {
+        class: 'btn', value: 'ok', onclick: () => {
+          const date = ymd(addDays(mon, day - 1));
+          const from = entry.periods.map((x) => `${entry.slot.date}_${x}`);
+          let to = [`${date}_${p}`];
+          if (entry.periods.length > 1) {
+            const n = nextNo(doc, p);
+            if (!n) { toast('Hier ist kein Platz für eine Doppelstunde'); return; }
+            to.push(`${date}_${n}`);
+          }
+          if (from.join() === to.join()) return;
+          moveLessons(from, to);
+          location.hash = `#/stunde/${date}/${p}`;
+          toast('Verschoben – nur diese Woche');
+        },
+      }, 'Verschieben')),
+  );
+}
+
+// ── Reflexion (kurz, eingeklappt) ───────────────────────────
+
+function reflectionCard(doc, write, lesson) {
+  const refl = () => lesson().refl || { values: {}, gut: '', aendern: '' };
+  const writeRefl = (patch) => write({ refl: { ...refl(), ...patch } });
+  const fieldsWrap = h('div', { class: 'refl-grid' });
+  const renderFields = () => {
+    const values = refl().values || {};
+    fieldsWrap.replaceChildren(...doc.settings.reflection.flatMap((f) => {
+      const v = values[f.id] || '';
+      let control;
+      if (f.type === 'text') {
+        control = h('input', { value: v, placeholder: '…', oninput: debounce((e) => writeRefl({ values: { ...refl().values, [f.id]: e.target.value } }), 400) });
+      } else {
+        control = h('div', { class: 'row gap6 wrap' + (f.type === 'scale' ? ' scale' : '') }, f.options.map((o) => h('button', {
+          class: 'chip-btn' + (v === o ? ' on' : ''), 'aria-pressed': v === o ? 'true' : 'false',
+          onclick: () => { writeRefl({ values: { ...refl().values, [f.id]: v === o ? '' : o } }); renderFields(); },
+        }, o)));
+      }
+      return [h('span', { class: 'refl-label' }, f.label), control];
+    }));
+  };
+  renderFields();
+  const r = refl();
+  const gut = autoGrow(h('textarea', { rows: 2, class: 'good', placeholder: 'Was hat gut funktioniert?', value: r.gut || '', oninput: debounce((e) => writeRefl({ gut: e.target.value }), 400) }));
+  const aendern = autoGrow(h('textarea', { rows: 2, class: 'change', placeholder: 'Was machst du nächstes Mal anders? (erscheint bei der nächsten Stunde dieser Klasse)', value: r.aendern || '', oninput: debounce((e) => writeRefl({ aendern: e.target.value }), 400) }));
+  const filled = Boolean(r.gut || r.aendern || Object.values(r.values || {}).some(Boolean));
+
+  return h('details', { class: 'refl-card', open: filled },
+    h('summary', null, h('b', null, 'Reflexion'), h('span', { class: 'muted small' }, filled ? 'ausgefüllt' : 'nach der Stunde · aufklappen')),
+    h('div', { class: 'stack gap12 refl-body' },
+      fieldsWrap,
+      h('div', { class: 'stack gap6' }, h('label', { class: 'refl-h good' }, 'Was war gut'), gut),
+      h('div', { class: 'stack gap6' }, h('label', { class: 'refl-h change' }, 'Für nächstes Mal'), aendern),
+      h('a', { class: 'link-btn', href: '#/einstellungen#reflexion' }, 'Felder anpassen')),
+  );
+}

@@ -1,0 +1,154 @@
+import { h } from './util.js';
+import { isConfigured } from './config.js';
+import { store } from './store.js';
+import { getMode, setMode, initAuth, login, logout, startIdleTimer, currentAccount } from './auth.js';
+import { startSync, onStatus, syncNow, isDirty } from './sync.js';
+import { applyTheme, toggleTheme } from './theme.js';
+import { weekKey } from './dates.js';
+import { renderWeek } from './views/week.js';
+import { renderLesson } from './views/lesson.js';
+import { renderTemplate } from './views/template.js';
+import { renderSettings } from './views/settings.js';
+
+const app = document.getElementById('app');
+let main;
+
+async function boot() {
+  const mode = getMode();
+  if (!mode) return renderStart();
+
+  if (mode !== 'demo') {
+    if (!isConfigured()) { setMode(null); return renderStart(); }
+    const acc = await initAuth(mode);
+    // Anmelde-Rückgabe aus der Adresse entfernen
+    if (/[#&](code|state|error)=/.test(location.hash)) history.replaceState(null, '', location.pathname);
+    if (!acc) return renderLogin(mode);
+  }
+
+  store.load(mode);
+  renderShell(mode);
+  addEventListener('hashchange', route);
+  route();
+  store.subscribe((info) => {
+    // Fremde Änderung: neu zeichnen, außer man tippt gerade
+    if (info.remote && main.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    route();
+  });
+
+  if (mode !== 'demo') startSync();
+  if (mode === 'shared') {
+    startIdleTimer(async () => { await syncNow(); await logout(); });
+    addEventListener('beforeunload', (e) => { if (isDirty()) { syncNow(); e.preventDefault(); e.returnValue = ''; } });
+  }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js');
+}
+
+// ── Start & Anmeldung ───────────────────────────────────────
+
+function renderStart() {
+  const configured = isConfigured();
+  const choose = (mode) => { setMode(mode); location.hash = ''; location.reload(); };
+  const deviceStep = h('div', { class: 'stack gap10', hidden: true },
+    h('b', null, 'Ist das dein eigenes Gerät?'),
+    h('button', { class: 'choice', onclick: () => choose('own') },
+      h('b', null, 'Ja – mein iPhone / mein PC'),
+      h('span', null, 'Angemeldet bleiben, funktioniert auch offline.')),
+    h('button', { class: 'choice', onclick: () => choose('shared') },
+      h('b', null, 'Nein – Schul-PC oder fremdes Gerät'),
+      h('span', null, `Nichts bleibt gespeichert, Abmeldung beim Schließen bzw. nach Inaktivität.`)),
+  );
+  const loginBtn = h('button', { class: 'btn big', onclick: () => { loginBtn.hidden = true; deviceStep.hidden = false; } }, 'Mit Schulkonto anmelden');
+  app.replaceChildren(h('div', { class: 'start-screen' }, h('div', { class: 'start-card stack gap16' },
+    h('div', { class: 'logo', 'aria-hidden': 'true' }),
+    h('h1', null, 'Mein Unterrichtsplaner'),
+    h('p', { class: 'muted' }, 'Wochenplanung, Reflexion und Notizen – gespeichert in deinem OneDrive.'),
+    configured ? loginBtn : h('p', { class: 'notice small' }, 'Die Anmeldung ist noch nicht eingerichtet (siehe ANLEITUNG.md, Schritt 3). Du kannst die App aber schon ausprobieren.'),
+    configured ? deviceStep : null,
+    h('button', { class: 'btn ghost', onclick: () => choose('demo') }, 'Ohne Anmeldung ausprobieren (Demo)'),
+  )));
+}
+
+function renderLogin(mode) {
+  app.replaceChildren(h('div', { class: 'start-screen' }, h('div', { class: 'start-card stack gap16' },
+    h('div', { class: 'logo', 'aria-hidden': 'true' }),
+    h('h1', null, 'Anmelden'),
+    h('p', { class: 'muted' }, mode === 'own' ? 'Eigenes Gerät: Du bleibst angemeldet.' : 'Schul-PC: Nach dem Schließen bist du abgemeldet.'),
+    h('button', { class: 'btn big', onclick: () => login() }, 'Mit Microsoft anmelden'),
+    h('button', { class: 'link-btn', onclick: () => { setMode(null); location.reload(); } }, 'Zurück'),
+  )));
+}
+
+// ── Grundgerüst ─────────────────────────────────────────────
+
+const NAV = [
+  ['woche', 'Woche', 'M3 5h18v15H3zM3 10h18M8 3v4M16 3v4'],
+  ['vorlage', 'Vorlage A/B', 'M4 4h16v16H4zM4 9h16M4 14h16M9 4v16M14 4v16'],
+  ['einstellungen', 'Einstellungen', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
+];
+
+const icon = (d) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'ico');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', d);
+  svg.appendChild(p);
+  return svg;
+};
+
+const MOON = 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z';
+
+function renderShell(mode) {
+  const syncPill = h('span', { class: 'sync', role: 'status' });
+  const labels = { idle: '', syncing: 'speichert …', ok: '✓ in OneDrive', pending: 'Änderungen warten', offline: 'offline – wird später gespeichert', error: 'Speichern fehlgeschlagen – neuer Versuch folgt' };
+  if (mode === 'demo') { syncPill.textContent = 'Demo – nur in diesem Browser'; syncPill.className = 'sync demo'; }
+  else onStatus((s) => { syncPill.textContent = labels[s]; syncPill.className = `sync s-${s}`; });
+
+  const nav = h('nav', { class: 'nav', 'aria-label': 'Hauptnavigation' }, NAV.map(([id, label, d]) =>
+    h('a', { href: `#/${id}`, 'data-nav': id }, icon(d), h('span', null, label))));
+
+  main = h('main', { id: 'main' });
+  app.replaceChildren(
+    h('div', { class: 'shell' },
+      h('header', { class: 'topbar' },
+        h('a', { class: 'brand', href: '#/woche' }, h('span', { class: 'logo sm', 'aria-hidden': 'true' }), 'Mein Planer'),
+        nav,
+        h('div', { class: 'grow' }),
+        syncPill,
+        mode === 'shared' ? h('span', { class: 'badge' }, 'Schul-PC') : null,
+        mode === 'shared' ? h('button', { class: 'btn ghost small', onclick: async () => { await syncNow(); await logout(); } }, 'Abmelden') : null,
+        h('button', { class: 'icon-btn', 'aria-label': 'Hell/Dunkel umschalten', onclick: toggleTheme }, icon(MOON)),
+      ),
+      main,
+    ),
+  );
+  if (currentAccount()) document.title = 'Mein Planer';
+}
+
+function route() {
+  const raw = location.hash.replace(/^#\/?/, '').split('#')[0];
+  const [view, a, b] = raw.split('/');
+  for (const el of document.querySelectorAll('[data-nav]')) el.classList.toggle('on', el.dataset.nav === (view === 'stunde' ? 'woche' : view || 'woche'));
+  const scrollY = window.scrollY;
+  switch (view) {
+    case 'stunde': renderLesson(main, a, b); break;
+    case 'vorlage': renderTemplate(main); break;
+    case 'einstellungen': renderSettings(main); break;
+    case 'woche':
+      if (a && /^\d{4}-W\d{2}$/.test(a)) { renderWeek(main, a); break; }
+    // fallthrough
+    default:
+      renderWeek(main, weekKey(new Date()));
+  }
+  if (route.last === raw) window.scrollTo(0, scrollY); else window.scrollTo(0, 0);
+  route.last = raw;
+}
+
+// Start (am Ende, damit alle Konstanten oben schon definiert sind)
+applyTheme();
+boot().catch((e) => {
+  console.error(e);
+  app.replaceChildren(h('div', { class: 'start-screen' }, h('div', { class: 'start-card stack gap12' },
+    h('h1', null, 'Da ist etwas schiefgelaufen'),
+    h('p', { class: 'muted' }, String(e.message || e)),
+    h('button', { class: 'btn', onclick: () => { setMode(null); location.hash = ''; location.reload(); } }, 'Neu starten'))));
+});
