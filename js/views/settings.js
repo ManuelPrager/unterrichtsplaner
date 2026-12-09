@@ -1,4 +1,4 @@
-import { h, uid, toast, SUBJECT_COLORS, CLASS_COLORS } from '../util.js';
+import { h, uid, toast, SUBJECT_COLORS, CLASS_COLORS, getStart, setStart } from '../util.js';
 import { store, normalize, merge, DEFAULT_REFLECTION, DEFAULT_TIMESLOTS, stufeOf } from '../store.js';
 import { klassColor } from './common.js';
 import { tileOptions } from './week.js';
@@ -153,6 +153,10 @@ export function renderSettings(root) {
     card('Kacheln in der Wochenansicht', tileOptions()),
     card('Reflexionsfelder', h('p', { class: 'muted small', id: 'reflexion' }, 'Auswahlfelder erscheinen als Knöpfe, Felder ohne Auswahl als Freitext.'), reflList, newField,
       h('button', { class: 'link-btn', onclick: () => { if (confirm('Standardfelder wiederherstellen?')) saveFields(DEFAULT_REFLECTION); } }, 'Standardfelder wiederherstellen')),
+    card('Startseite auf diesem Gerät',
+      h('p', { class: 'muted small' }, 'Gilt nur für dieses Gerät – z. B. am iPhone „Heute“, am PC „Woche“.'),
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Startseite' }, [['woche', 'Woche'], ['heute', 'Heute']].map(([v, t]) =>
+        h('button', { class: 'seg-btn' + (getStart() === v ? ' on' : ''), onclick: () => { setStart(v, store.mode === 'shared'); rerender(); } }, t)))),
     card('Darstellung',
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Farbschema' }, [['light', 'Hell'], ['dark', 'Dunkel'], ['system', 'wie Gerät']].map(([v, t]) =>
         h('button', { class: 'seg-btn' + (theme === v ? ' on' : ''), onclick: () => { setTheme(v); rerender(); } }, t)))),

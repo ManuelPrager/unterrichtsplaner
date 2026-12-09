@@ -63,6 +63,8 @@ export function svgIcon(name, size = 14) {
   return svg;
 }
 
+export const openTodos = (l) => (l?.todos || []).filter((t) => !t.done).length;
+
 export const isOneNote = (url) => /^onenote:|onenote/i.test(url || '');
 
 // Kachel für eine Stunde (Einzel- oder Doppelstunde) – man kann direkt hineinschreiben
@@ -134,6 +136,7 @@ export function lessonTile(entry, { today = false, mobile = false } = {}) {
       links.length - on ? h('span', { title: 'Links' }, svgIcon('link', 13), String(links.length - on)) : null,
       (l.files || []).length ? h('span', { title: 'Anhänge' }, svgIcon('clip', 13), String(l.files.length)) : null,
       l.hue ? h('span', { title: 'Hausübung' }, svgIcon('book', 13), 'HÜ') : null,
+      openTodos(l) ? h('span', { class: 'todo-badge', title: 'offene To-dos' }, `☐ ${openTodos(l)}`) : null,
     ].filter(Boolean);
     if (icons.length) tile.appendChild(h('div', { class: 'tile-icons' }, icons));
   }

@@ -1,8 +1,9 @@
 import { h, toast } from '../util.js';
-import { store, slotFor, dayTiles, dayDuties, timeslots, lessonNos, nextNo, moveLessons, hasContent, templateFor } from '../store.js';
+import { store, weekTodos, setTodo, slotFor, dayTiles, dayDuties, timeslots, lessonNos, nextNo, moveLessons, hasContent, templateFor } from '../store.js';
 import { DAYS, DAYS_LONG, mondayOf, addDays, fmtDM, shiftWeek, weekNo, weekRangeLabel, weekKey, ymd } from '../dates.js';
 import { lessonTile, subjectLabel, klassLabel } from './common.js';
 import { makeDraggable } from '../drag.js';
+import { dialog, eventList, openEventDialog } from './dialogs.js';
 
 let selectedDay = null; // Handy: gewählter Tag
 let showAll = false;    // leere späte Stunden einblenden
@@ -47,7 +48,8 @@ export function renderWeek(root, wk) {
     h('a', { class: 'icon-btn', href: `#/woche/${shiftWeek(wk, 1)}`, 'aria-label': 'Nächste Woche' }, '›'),
     weekKey(new Date()) !== wk ? h('a', { class: 'btn ghost small', href: `#/woche/${weekKey(new Date())}` }, 'Heute') : null,
     h('div', { class: 'grow' }),
-    h('button', { class: 'btn ghost small', onclick: openTileDialog }, 'Kachel anpassen'),
+    h('button', { class: 'btn ghost small', onclick: () => openEventDialog(days.find((x) => x.date === todayStr)?.date || days[0].date) }, '+ Termin'),
+    h('button', { class: 'btn ghost small hide-mobile', onclick: openTileDialog }, 'Kachel anpassen'),
   );
 
   let body;
@@ -92,9 +94,9 @@ function desktopGrid(wk, days, meta, todayStr) {
   const doc = store.doc;
   const { vis, hidden } = visibleSlots(doc, days);
   const rowOf = {};
-  const rows = ['30px'];
+  const rows = ['30px', 'minmax(26px, auto)'];
   vis.forEach((t, i) => {
-    rowOf[t.type === 'lesson' ? t.no : t.id] = i + 2;
+    rowOf[t.type === 'lesson' ? t.no : t.id] = i + 3;
     rows.push(t.type === 'lesson' ? 'minmax(var(--rowh), auto)' : 'minmax(30px, auto)');
   });
   const grid = h('div', { class: 'week-grid', style: { 'grid-template-rows': rows.join(' ') } });
@@ -104,7 +106,12 @@ function desktopGrid(wk, days, meta, todayStr) {
     return el;
   };
 
-  // Kopfzeile und Zeitspalte
+  // Kopfzeile, Termine und Zeitspalte
+  grid.appendChild(at(h('div', { class: 'events-label' }, 'Termine'), 1, 2));
+  days.forEach(({ d, date }) => {
+    grid.appendChild(at(h('div', { class: 'events-cell' }, eventList(date),
+      h('button', { class: 'event-add', 'aria-label': `Termin am ${DAYS_LONG[d - 1]} eintragen`, onclick: () => openEventDialog(date) }, '+ Termin')), d + 1, 2));
+  });
   days.forEach(({ d, date }) => {
     const today = date === todayStr;
     grid.appendChild(at(h('div', { class: 'day-head' + (today ? ' today' : '') }, `${DAYS[d - 1].toUpperCase()} ${fmtDM(addDays(mondayOf(wk), d - 1))}${today ? ' · heute' : ''}`), d + 1, 1));
@@ -167,7 +174,8 @@ function desktopGrid(wk, days, meta, todayStr) {
     hidden ? h('button', { class: 'link-btn', onclick: () => { showAll = true; store.emit({ local: true }); } }, `${hidden[0]}.–${hidden[1]}. Stunde einblenden (leer)`) : null,
     showAll ? h('button', { class: 'link-btn', onclick: () => { showAll = false; store.emit({ local: true }); } }, 'Leere späte Stunden ausblenden') : null,
   );
-  return h('div', { class: 'desktop-only' }, h('div', { class: 'grid-scroll' }, grid), foot);
+  const todos = todoPanel(wk);
+  return h('div', { class: 'desktop-only' }, h('div', { class: 'week-cols' }, h('div', { class: 'grid-scroll grow' }, grid), todos), foot);
 }
 
 function dropLesson(entry, targetKey) {
@@ -222,22 +230,15 @@ function mobileList(root, wk, days, todayStr) {
     if (e) items.push(lessonTile(e, { today: day.date === todayStr, mobile: true }));
   }
   const list = h('div', { class: 'day-list' },
+    eventList(day.date),
     items.length ? items : h('p', { class: 'muted' }, 'Keine Stunden an diesem Tag.'),
     h('button', { class: 'link-btn', onclick: () => openExtraDialog(day.date, null) }, '+ Zusatzstunde an diesem Tag'),
     h('button', { class: 'link-btn', onclick: () => openDutyPicker(wk, day.d) }, '+ Pausenaufsicht an diesem Tag'),
   );
-  return h('div', { class: 'mobile-only' }, tabs, list);
+  return h('div', { class: 'mobile-only' }, tabs, list, todoPanel(wk));
 }
 
 // ── Dialoge ──
-
-export function dialog(title, ...content) {
-  const dlg = h('dialog', { class: 'dialog' }, h('form', { method: 'dialog', class: 'stack gap12' }, h('h2', null, title), ...content));
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.appendChild(dlg);
-  dlg.showModal();
-  return dlg;
-}
 
 function openExtraDialog(date, period) {
   const subjects = store.subjectList();
@@ -324,3 +325,22 @@ function openTileDialog() {
 }
 
 export { subjectLabel, klassLabel, templateFor };
+
+// ── To-dos dieser Woche ──
+
+export function todoPanel(wk, { title = 'To-dos dieser Woche' } = {}) {
+  const items = weekTodos(store.doc, wk);
+  if (!items.length) return null;
+  const open = items.filter((x) => !x.todo.done).length;
+  return h('aside', { class: 'todo-panel panel stack gap10' },
+    h('div', { class: 'row gap8 baseline' }, h('h2', null, title), h('span', { class: 'muted small' }, open ? `${open} offen` : 'alles erledigt')),
+    items.map(({ key, lesson, todo }) => {
+      const [date, p] = key.split('_');
+      const d = new Date(date + 'T12:00');
+      const where = `${DAYS[(d.getDay() || 7) - 1]} ${p}. · ${subjectLabel(lesson.subject)} ${klassLabel(lesson.klass)}`.trim();
+      return h('div', { class: 'todo-row' + (todo.done ? ' done' : '') },
+        h('input', { type: 'checkbox', checked: todo.done, 'aria-label': `${todo.text} erledigt`, onchange: (e) => { setTodo(key, todo.id, { done: e.target.checked }); store.emit({ local: true }); } }),
+        h('div', { class: 'stack' }, h('span', { class: 'todo-text' }, todo.text), h('a', { class: 'muted small', href: `#/stunde/${date}/${p}` }, where)));
+    }),
+  );
+}
