@@ -50,6 +50,24 @@ export function autoGrow(ta) {
 
 export const SUBJECT_COLORS = ['#2F5FD0', '#C0661F', '#2E8B62', '#8A4FC8', '#C23B5A', '#0E8A9A', '#8A6D1F', '#5B6472'];
 
+// Etikettfarben für Klassen (weiße Schrift gut lesbar)
+export const CLASS_COLORS = ['#A8467C', '#6E4DC9', '#2B7D50', '#2563B8', '#8A6A00', '#0F6E7C', '#B3401E', '#5B6472'];
+
+// Nur sichere Link-Arten zulassen
+export function safeUrl(url) {
+  const u = String(url || '').trim();
+  if (/^#\/stunde\/\d{4}-\d{2}-\d{2}\/\d+$/.test(u)) return u;
+  if (/^(https?:|onenote:)/i.test(u)) return u;
+  if (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(u)) return 'https://' + u;
+  return null;
+}
+
+export function fmtSize(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+  return (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
+}
+
 export function toast(msg) {
   const t = h('div', { class: 'toast', role: 'status' }, msg);
   document.body.appendChild(t);
