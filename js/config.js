@@ -6,9 +6,9 @@
 // ─────────────────────────────────────────────────────────────
 export const CONFIG = {
   // „Anwendungs-ID (Client)“
-  clientId: '',
+  clientId: '3a5546e0-177f-490e-a621-f11de7101283',
   // „Verzeichnis-ID (Mandant)“
-  tenantId: '',
+  tenantId: 'c54425db-d551-4576-8bca-c6279a0b201e',
 
   // Name der Datendatei im App-Ordner deines OneDrive
   fileName: 'planer.json',
