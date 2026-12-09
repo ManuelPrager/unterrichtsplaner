@@ -118,3 +118,13 @@ Im Update-ZIP ist `js/config.js` absichtlich **nicht** enthalten – du kannst a
 - Kachelfarbe = Fach, Klassen-Etikett mit eigener Farbe
 - Links (Web, OneNote, andere Stunden) und Dateianhänge (landen in deinem OneDrive unter Apps → Anhänge)
 - Reflexion kurz und eingeklappt; „Für nächstes Mal“ erscheint bei der nächsten Stunde dieser Klasse
+
+### Version 2.2 – SuS & Ideen
+- **SuS-Notizen** in jeder Stunde: `@` tippen → Name wählen → Notiz, Art (Leistung, Verhalten, Sozial, Elternkontakt – erweiterbar in den Einstellungen) und Ton ＋ ○ －. Die Notiz landet automatisch im Profil des Kindes. Auch in der Kurz-Reflexion unter „Heute“.
+- **Mitarbeit ＋/－**: in der Stunde „Mitarbeit“ → Namen antippen = ＋, kleiner Knopf = －. Im Profil als Summe pro Semester.
+- **Klassen** (neuer Menüpunkt): SuS-Liste, Profil mit Zeitleiste, Filter, Leistungen und **Drucken** (z. B. für das Elterngespräch).
+- **Klassenliste importieren**: Excel (.xlsx) oder CSV mit Vorname, Nachname, Klasse. Nur deine Klassen werden übernommen. Wer in einer neuen Liste fehlt, wird nur markiert.
+- **Gruppen** (z. B. „4a/4b Gr. 2“): unter Klassen → „Mitglieder wählen …“.
+- **Leistungen**: Tests, Projekte, Abgaben pro Klasse mit Note oder Punkten (Punkte → Note mit änderbarem Schlüssel).
+- **Ideen-Speicher** neben der Woche: Idee notieren, auf eine Stunde ziehen (am iPhone: → „In Stunde übernehmen“).
+- **Datenschutz**: Schüler:innen-Daten liegen nur in deinem Schul-OneDrive. Verlässt ein Kind die Schule: Profil → „Schüler:in löschen“ (ältere Stände bleiben noch einige Zeit im OneDrive-Versionsverlauf). Notizen bitte sachlich formulieren – Kinder und Eltern haben ein Auskunftsrecht.
