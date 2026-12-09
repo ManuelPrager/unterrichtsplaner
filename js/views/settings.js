@@ -1,5 +1,7 @@
-import { h, uid, toast, SUBJECT_COLORS } from '../util.js';
-import { store, normalize, merge, DEFAULT_REFLECTION } from '../store.js';
+import { h, uid, toast, SUBJECT_COLORS, CLASS_COLORS } from '../util.js';
+import { store, normalize, merge, DEFAULT_REFLECTION, DEFAULT_TIMESLOTS, stufeOf } from '../store.js';
+import { klassColor } from './common.js';
+import { tileOptions } from './week.js';
 import { currentAccount, logout } from '../auth.js';
 import { getTheme, setTheme } from '../theme.js';
 import { syncNow, isDirty } from '../sync.js';
@@ -34,9 +36,12 @@ export function renderSettings(root) {
 
   // ── Klassen ──
   const classes = h('div', { class: 'stack gap8' }, store.classList().map((c) => h('div', { class: 'list-row' },
-    h('input', { class: 'grow', value: c.name, 'aria-label': 'Klasse', onchange: (e) => store.saveClass({ id: c.id, name: e.target.value.trim() || c.name }) }),
-    h('label', { class: 'row gap6 small' }, 'Stufe',
-      h('input', { class: 'short', type: 'number', min: 1, max: 13, value: c.stufe || '', onchange: (e) => store.saveClass({ id: c.id, stufe: Number(e.target.value) || null }) })),
+    h('div', { class: 'swatches', role: 'group', 'aria-label': `Etikettfarbe für ${c.name}` }, CLASS_COLORS.map((col) => h('button', {
+      class: 'swatch' + (klassColor(c.id) === col ? ' on' : ''), style: { '--c': col }, 'aria-label': `Farbe ${col}`,
+      onclick: () => { store.saveClass({ id: c.id, color: col }); rerender(); },
+    }))),
+    h('input', { class: 'grow', value: c.name, 'aria-label': 'Klasse', onchange: (e) => { store.saveClass({ id: c.id, name: e.target.value.trim() || c.name }); rerender(); } }),
+    h('span', { class: 'muted small nowrap' }, stufeOf(c.name) ? `${stufeOf(c.name)}. Stufe` : ''),
     h('button', { class: 'x-btn', 'aria-label': `${c.name} löschen`, onclick: () => { if (confirm(`Klasse ${c.name} löschen?`)) { store.saveClass({ id: c.id, deleted: true }); rerender(); } } }, '×'),
   )));
   const newClass = h('form', {
@@ -45,12 +50,50 @@ export function renderSettings(root) {
       const f = new FormData(e.target);
       const name = String(f.get('name')).trim();
       if (!name) return;
-      store.saveClass({ name, stufe: Number(f.get('stufe')) || null });
+      const used = store.classList().map((c) => klassColor(c.id));
+      store.saveClass({ name, color: CLASS_COLORS.find((c) => !used.includes(c)) || CLASS_COLORS[0] });
       rerender();
     },
   }, h('input', { name: 'name', class: 'grow', placeholder: 'Neue Klasse, z. B. 2a', 'aria-label': 'Neue Klasse' }),
-  h('input', { name: 'stufe', class: 'short', type: 'number', min: 1, max: 13, placeholder: 'Stufe', 'aria-label': 'Schulstufe' }),
   h('button', { class: 'btn' }, 'Hinzufügen'));
+
+  // ── Zeitraster ──
+  const slots = doc.settings.timeslots;
+  const saveSlots = (next) => {
+    const sorted = [...next].sort((x, y) => x.start.localeCompare(y.start));
+    store.setSettings({ timeslots: sorted }); rerender();
+  };
+  const timeInput = (t, field) => h('input', {
+    type: 'time', class: 'time', value: t[field], 'aria-label': field === 'start' ? 'Beginn' : 'Ende',
+    onchange: (e) => { if (e.target.value) saveSlots(slots.map((x) => (x.id === t.id ? { ...x, [field]: e.target.value } : x))); },
+  });
+  const lessonsOnly = slots.filter((t) => t.type === 'lesson');
+  const lastLesson = lessonsOnly[lessonsOnly.length - 1];
+  const raster = h('div', { class: 'stack gap6' }, slots.map((t) => h('div', { class: 'list-row ts-row' + (t.type === 'break' ? ' is-break' : '') },
+    t.type === 'lesson'
+      ? h('b', { class: 'ts-no' }, `${t.no}.`)
+      : h('input', { class: 'ts-label', value: t.label, 'aria-label': 'Name der Pause', onchange: (e) => saveSlots(slots.map((x) => (x.id === t.id ? { ...x, label: e.target.value.trim() || 'Pause' } : x))) }),
+    timeInput(t, 'start'), h('span', { class: 'muted' }, '–'), timeInput(t, 'end'),
+    t.type === 'break' || t === lastLesson
+      ? h('button', { class: 'x-btn', 'aria-label': t.type === 'break' ? `${t.label} entfernen` : `${t.no}. Stunde entfernen`, onclick: () => saveSlots(slots.filter((x) => x.id !== t.id)) }, '×')
+      : h('span', { class: 'x-space' }),
+  )));
+  const addLesson = () => {
+    const no = (lastLesson?.no || 0) + 1;
+    const start = lastLesson?.end || '08:00';
+    const [hh, mm] = start.split(':').map(Number);
+    const endMin = hh * 60 + mm + 50;
+    const end = `${String(Math.floor(endMin / 60) % 24).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
+    saveSlots([...slots, { id: 'L' + uid(), type: 'lesson', no, start, end }]);
+  };
+  const addBreak = () => {
+    const start = prompt('Pause beginnt um (z. B. 09:25):', '09:25');
+    if (!start || !/^\d{1,2}:\d{2}$/.test(start)) return;
+    const end = prompt('Pause endet um:', start);
+    if (!end || !/^\d{1,2}:\d{2}$/.test(end)) return;
+    const pad = (x) => x.padStart(5, '0');
+    saveSlots([...slots, { id: 'P' + uid(), type: 'break', label: 'Pause', start: pad(start), end: pad(end) }]);
+  };
 
   // ── Reflexionsfelder ──
   const fields = doc.settings.reflection;
@@ -100,11 +143,14 @@ export function renderSettings(root) {
 
   root.replaceChildren(h('section', { class: 'page settings stack gap18' },
     h('h1', null, 'Einstellungen'),
-    card('Fächer', subjects, newSubject),
-    card('Klassen', classes, newClass),
-    card('Stundenplan',
-      h('label', { class: 'row gap8' }, 'Stunden pro Tag',
-        h('input', { class: 'short', type: 'number', min: 1, max: 12, value: doc.settings.periods, onchange: (e) => store.setSettings({ periods: Math.min(12, Math.max(1, Number(e.target.value) || 6)) }) }))),
+    card('Fächer', h('p', { class: 'muted small' }, 'Die Farbe bestimmt die Farbe der Kacheln.'), subjects, newSubject),
+    card('Klassen', h('p', { class: 'muted small' }, 'Die Farbe ist das Etikett der Klasse in den Kacheln. Die Schulstufe ergibt sich aus dem Namen (1a → 5. Stufe).'), classes, newClass),
+    card('Zeitraster', h('p', { class: 'muted small' }, 'Uhrzeiten der Stunden und Pausen. Pausen brauchst du für Pausenaufsichten.'), raster,
+      h('div', { class: 'row gap8 wrap' },
+        h('button', { class: 'btn ghost small', onclick: addLesson }, '+ Stunde am Ende'),
+        h('button', { class: 'btn ghost small', onclick: addBreak }, '+ Pause'),
+        h('button', { class: 'link-btn', onclick: () => { if (confirm('Zeitraster auf den Standard zurücksetzen?')) saveSlots(DEFAULT_TIMESLOTS); } }, 'Standard wiederherstellen'))),
+    card('Kacheln in der Wochenansicht', tileOptions()),
     card('Reflexionsfelder', h('p', { class: 'muted small', id: 'reflexion' }, 'Auswahlfelder erscheinen als Knöpfe, Felder ohne Auswahl als Freitext.'), reflList, newField,
       h('button', { class: 'link-btn', onclick: () => { if (confirm('Standardfelder wiederherstellen?')) saveFields(DEFAULT_REFLECTION); } }, 'Standardfelder wiederherstellen')),
     card('Darstellung',
