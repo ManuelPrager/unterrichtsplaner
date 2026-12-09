@@ -4,6 +4,7 @@ import { DAYS, DAYS_LONG, mondayOf, addDays, fmtDM, shiftWeek, weekNo, weekRange
 import { lessonTile, subjectLabel, klassLabel } from './common.js';
 import { makeDraggable } from '../drag.js';
 import { dialog, eventList, openEventDialog } from './dialogs.js';
+import { ideasPanel } from './ideas.js';
 
 let selectedDay = null; // Handy: gewählter Tag
 let showAll = false;    // leere späte Stunden einblenden
@@ -174,8 +175,8 @@ function desktopGrid(wk, days, meta, todayStr) {
     hidden ? h('button', { class: 'link-btn', onclick: () => { showAll = true; store.emit({ local: true }); } }, `${hidden[0]}.–${hidden[1]}. Stunde einblenden (leer)`) : null,
     showAll ? h('button', { class: 'link-btn', onclick: () => { showAll = false; store.emit({ local: true }); } }, 'Leere späte Stunden ausblenden') : null,
   );
-  const todos = todoPanel(wk);
-  return h('div', { class: 'desktop-only' }, h('div', { class: 'week-cols' }, h('div', { class: 'grid-scroll grow' }, grid), todos), foot);
+  const side = h('div', { class: 'week-side stack gap14' }, todoPanel(wk), ideasPanel(wk));
+  return h('div', { class: 'desktop-only' }, h('div', { class: 'week-cols' }, h('div', { class: 'grid-scroll grow' }, grid), side), foot);
 }
 
 function dropLesson(entry, targetKey) {
@@ -235,7 +236,7 @@ function mobileList(root, wk, days, todayStr) {
     h('button', { class: 'link-btn', onclick: () => openExtraDialog(day.date, null) }, '+ Zusatzstunde an diesem Tag'),
     h('button', { class: 'link-btn', onclick: () => openDutyPicker(wk, day.d) }, '+ Pausenaufsicht an diesem Tag'),
   );
-  return h('div', { class: 'mobile-only' }, tabs, list, todoPanel(wk));
+  return h('div', { class: 'mobile-only' }, tabs, list, h('div', { class: 'week-side stack gap14' }, todoPanel(wk), ideasPanel(wk, { mobile: true })));
 }
 
 // ── Dialoge ──

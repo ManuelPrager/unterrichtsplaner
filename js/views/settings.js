@@ -1,5 +1,5 @@
 import { h, uid, toast, SUBJECT_COLORS, CLASS_COLORS, getStart, setStart } from '../util.js';
-import { store, normalize, merge, DEFAULT_REFLECTION, DEFAULT_TIMESLOTS, stufeOf } from '../store.js';
+import { store, normalize, merge, DEFAULT_REFLECTION, DEFAULT_TIMESLOTS, DEFAULT_NOTE_CATS, stufeOf } from '../store.js';
 import { klassColor } from './common.js';
 import { tileOptions } from './week.js';
 import { currentAccount, logout } from '../auth.js';
@@ -117,6 +117,22 @@ export function renderSettings(root) {
   h('input', { name: 'options', class: 'grow', placeholder: 'Auswahl: ruhig, ok, laut (leer = Freitext)', 'aria-label': 'Auswahlmöglichkeiten' }),
   h('button', { class: 'btn' }, 'Hinzufügen'));
 
+  // ── Notiz-Arten (SuS-Notizen) ──
+  const ncats = doc.settings.noteCats;
+  const saveCats = (next) => { store.setSettings({ noteCats: next }); rerender(); };
+  const catList = h('div', { class: 'stack gap8' }, ncats.map((c, i) => h('div', { class: 'list-row' },
+    h('input', { type: 'color', value: c.color, 'aria-label': `Farbe ${c.label}`, onchange: (e) => saveCats(ncats.map((x, j) => (j === i ? { ...x, color: e.target.value } : x))) }),
+    h('input', { class: 'grow', value: c.label, 'aria-label': 'Name der Notiz-Art', onchange: (e) => saveCats(ncats.map((x, j) => (j === i ? { ...x, label: e.target.value.trim() || x.label } : x))) }),
+    h('button', { class: 'x-btn', 'aria-label': `${c.label} entfernen`, onclick: () => { if (ncats.length > 1 && confirm(`„${c.label}“ entfernen? Bestehende Notizen behalten ihren Text.`)) saveCats(ncats.filter((_, j) => j !== i)); } }, '×'))));
+  const newCat = h('form', {
+    class: 'row gap8 wrap', onsubmit: (e) => {
+      e.preventDefault();
+      const label = String(new FormData(e.target).get('label')).trim();
+      if (!label) return;
+      saveCats([...ncats, { id: uid(), label, color: CLASS_COLORS[ncats.length % CLASS_COLORS.length] }]);
+    },
+  }, h('input', { name: 'label', class: 'grow', placeholder: 'Neue Art, z. B. Hausübung, Förderung', 'aria-label': 'Neue Notiz-Art' }), h('button', { class: 'btn' }, 'Hinzufügen'));
+
   // ── Sicherung ──
   const download = () => {
     const blob = new Blob([JSON.stringify(store.doc, null, 1)], { type: 'application/json' });
@@ -153,6 +169,8 @@ export function renderSettings(root) {
     card('Kacheln in der Wochenansicht', tileOptions()),
     card('Reflexionsfelder', h('p', { class: 'muted small', id: 'reflexion' }, 'Auswahlfelder erscheinen als Knöpfe, Felder ohne Auswahl als Freitext.'), reflList, newField,
       h('button', { class: 'link-btn', onclick: () => { if (confirm('Standardfelder wiederherstellen?')) saveFields(DEFAULT_REFLECTION); } }, 'Standardfelder wiederherstellen')),
+    card('Arten von SuS-Notizen', h('p', { class: 'muted small' }, 'Zum Einordnen und Filtern im Profil eines Kindes.'), catList, newCat,
+      h('button', { class: 'link-btn', onclick: () => { if (confirm('Standard-Arten wiederherstellen?')) saveCats(DEFAULT_NOTE_CATS); } }, 'Standard wiederherstellen')),
     card('Startseite auf diesem Gerät',
       h('p', { class: 'muted small' }, 'Gilt nur für dieses Gerät – z. B. am iPhone „Heute“, am PC „Woche“.'),
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Startseite' }, [['woche', 'Woche'], ['heute', 'Heute']].map(([v, t]) =>

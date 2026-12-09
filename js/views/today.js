@@ -4,6 +4,8 @@ import { weekKey, weekday, ymd, addDays, DAYS_LONG, fmtDM, weekNo } from '../dat
 import { lessonTile, subjectLabel, klassLabel, periodText } from './common.js';
 import { eventList } from './dialogs.js';
 import { todoPanel } from './week.js';
+import { noteComposer } from './susnotes.js';
+import { notesOfLesson } from '../students.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -105,6 +107,12 @@ function quickReflection(root, e) {
   }
   const w = debounce((v) => write({ aendern: v }), 400);
   box.appendChild(autoGrow(h('textarea', { rows: 2, class: 'change', placeholder: 'Für nächstes Mal …', value: refl().aendern || '', oninput: (x) => w(x.target.value), onchange: (x) => { w.cancel(); write({ aendern: x.target.value }); } })));
+  if (e.slot.klass) {
+    const n = notesOfLesson(e.slot.key).length;
+    const sus = h('details', { class: 'quick-sus' }, h('summary', null, `SuS-Notiz${n ? ` (${n} gespeichert)` : ''}`),
+      noteComposer({ classId: e.slot.klass, lessonKey: e.slot.key, date: e.slot.date, onSaved: () => { sus.querySelector('summary').textContent = `SuS-Notiz (${notesOfLesson(e.slot.key).length} gespeichert)`; } }));
+    box.appendChild(sus);
+  }
   box.appendChild(h('div', { class: 'row gap8' },
     h('button', { class: 'btn small', onclick: () => renderToday(root) }, 'Fertig'),
     h('button', { class: 'link-btn', onclick: () => { write({ skipped: true }); renderToday(root); } }, 'Heute nicht'),

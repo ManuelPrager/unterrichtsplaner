@@ -4,6 +4,7 @@ import { parseYmd, weekKey, weekday, DAYS, DAYS_LONG, fmtDM, weekNo, mondayOf, a
 import { subjectStyle, subjectLabel, klassLabel, klassChip, stufeText, periodText, timeText, svgIcon, isOneNote } from './common.js';
 import { dialog } from './dialogs.js';
 import { uploadFile, deleteFile, MAX_SIZE } from '../files.js';
+import { lessonSusSection } from './susnotes.js';
 
 export function renderLesson(root, date, period) {
   period = Number(period);
@@ -154,6 +155,7 @@ export function renderLesson(root, date, period) {
     h('div', { class: 'stack gap8' }, h('h2', { class: 'label' }, 'Ablauf'), ablaufWrap),
     h('div', { class: 'stack gap8' }, h('h2', { class: 'label' }, 'Notizen'), notizen),
     h('div', { class: 'stack gap8 todo-box' }, h('div', { class: 'row gap8 baseline' }, h('h2', { class: 'label' }, 'To-dos'), h('span', { class: 'muted small' }, 'erscheinen auch in der Wochenübersicht')), todoWrap),
+    slot.klass ? lessonSusSection(slot) : null,
     h('div', { class: 'row gap16 wrap two' },
       h('div', { class: 'stack gap6 grow' }, h('h2', { class: 'label' }, 'Material'), material),
       h('div', { class: 'stack gap6 grow' }, h('h2', { class: 'label' }, 'Hausübung'), hue)),
