@@ -74,3 +74,12 @@ export function toast(msg) {
   setTimeout(() => t.classList.add('show'), 10);
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 2600);
 }
+
+// Startseite pro Gerät ('woche' | 'heute')
+export function getStart() {
+  return localStorage.getItem('planer.start') || sessionStorage.getItem('planer.start') || 'woche';
+}
+export function setStart(v, shared = false) {
+  localStorage.removeItem('planer.start'); sessionStorage.removeItem('planer.start');
+  (shared ? sessionStorage : localStorage).setItem('planer.start', v);
+}

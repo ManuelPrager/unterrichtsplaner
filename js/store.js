@@ -34,7 +34,7 @@ export const DEFAULT_TIMESLOTS = [
 // Was in den Kacheln der Wochenansicht sichtbar ist
 export const DEFAULT_TILE = { thema: true, notizen: true, zeilen: 3, raum: true, material: false, symbole: true, klassFarbe: true };
 
-const MAPS = ['subjects', 'classes', 'weeks', 'lessons'];
+const MAPS = ['subjects', 'classes', 'weeks', 'lessons', 'events'];
 const BLOCKS = ['settings', 'template'];
 
 export function emptyDoc() {
@@ -47,6 +47,7 @@ export function emptyDoc() {
     template: { A: {}, B: {}, updatedAt: 0 },
     weeks: {},
     lessons: {},
+    events: {}, // Termine: { id, date, time, title, ort, kind: 't' | 's' | 'a' }
   };
 }
 
@@ -81,7 +82,7 @@ export function normalize(doc) {
 
 // ── Store ───────────────────────────────────────────────────
 
-const KEYS = { own: 'planer.data', demo: 'planer.demo2' };
+const KEYS = { own: 'planer.data', demo: 'planer.demo3' };
 
 class Store {
   constructor() {
@@ -101,7 +102,7 @@ class Store {
       } catch (e) { console.warn('Lokale Daten unlesbar', e); }
     }
     if (mode === 'demo') {
-      localStorage.removeItem('planer.demo'); // alte Demo (Version 1)
+      for (const k of ['planer.demo', 'planer.demo2']) localStorage.removeItem(k); // alte Demos
       if (!localStorage.getItem(KEYS.demo)) { this.doc = demoDoc(); this.persist(); }
     }
   }
@@ -112,7 +113,7 @@ class Store {
   }
 
   clearLocal() {
-    for (const k of [...Object.values(KEYS), 'planer.demo', 'planer.meta']) localStorage.removeItem(k);
+    for (const k of [...Object.values(KEYS), 'planer.demo', 'planer.demo2', 'planer.meta']) localStorage.removeItem(k);
   }
 
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -187,6 +188,13 @@ class Store {
     this.changed(opts);
   }
 
+  saveEvent(e, opts) {
+    const id = e.id || uid();
+    this.doc.events[id] = { ...this.doc.events[id], ...e, id, updatedAt: now() };
+    this.changed(opts);
+    return id;
+  }
+
   // Beim ersten Bearbeiten Fach/Klasse aus der Vorlage festhalten
   editSlot(slot, patch, opts) {
     const cur = this.doc.lessons[slot.key];
@@ -222,7 +230,7 @@ export function stufeOf(name) {
 
 export function hasContent(l) {
   if (!l) return false;
-  return Boolean(l.thema || l.ziel || l.notizen || l.hue || l.material || (l.links || []).length || (l.files || []).length
+  return Boolean(l.thema || l.ziel || l.notizen || l.hue || l.material || (l.links || []).length || (l.files || []).length || (l.todos || []).length
     || (l.ablauf || []).some((r) => r.inhalt || r.phase || r.material));
 }
 
@@ -342,6 +350,61 @@ export function previousHint(doc, slot) {
   return best;
 }
 
+// ── Termine & To-dos ────────────────────────────────────────
+
+export function eventsOn(doc, date) {
+  return Object.values(doc.events || {}).filter((e) => !e.deleted && e.date === date)
+    .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+}
+
+// To-dos aller Stunden einer Woche (erledigte noch 7 Tage sichtbar)
+export function weekTodos(doc, wk) {
+  const mon = ymd(mondayOf(wk));
+  const sun = ymd(addDays(mondayOf(wk), 6));
+  const out = [];
+  for (const [key, l] of Object.entries(doc.lessons)) {
+    if (l.deleted || l.hidden || !(l.todos || []).length) continue;
+    const date = key.split('_')[0];
+    if (date < mon || date > sun) continue;
+    for (const t of l.todos) {
+      if (t.done && t.doneAt && now() - t.doneAt > 7 * 864e5) continue;
+      out.push({ key, lesson: l, todo: t });
+    }
+  }
+  return out.sort((a, b) => a.key.localeCompare(b.key, 'de', { numeric: true }));
+}
+
+export function setTodo(key, todoId, patch) {
+  const l = store.doc.lessons[key];
+  if (!l) return;
+  const todos = (l.todos || []).map((t) => (t.id === todoId ? { ...t, ...patch, doneAt: patch.done ? now() : null } : t));
+  store.updateLesson(key, { todos });
+}
+
+// Planung als Kopie in eine andere Stunde übernehmen
+export const COPY_FIELDS = [
+  ['thema', 'Thema & Schwerpunkt'], ['ziel', 'Ziel'], ['ablauf', 'Ablauf'], ['notizen', 'Notizen'],
+  ['material', 'Material'], ['hue', 'Hausübung'], ['links', 'Links'], ['todos', 'To-dos (offene)'], ['files', 'Anhänge (als Verweis)'],
+];
+
+export function copyLesson(src, target, fields) {
+  const patch = {};
+  for (const f of fields) {
+    if (f === 'thema') { patch.thema = src.thema || ''; patch.schwerpunkt = src.schwerpunkt || ''; }
+    else if (f === 'ablauf') patch.ablauf = (src.ablauf || []).map((r) => ({ ...r, id: uid() }));
+    else if (f === 'links') patch.links = (src.links || []).map((x) => ({ ...x, id: uid() }));
+    else if (f === 'files') patch.files = (src.files || []).map((x) => ({ ...x, id: uid() }));
+    else if (f === 'todos') patch.todos = (src.todos || []).filter((t) => !t.done).map((t) => ({ id: uid(), text: t.text, done: false }));
+    else patch[f] = src[f] || '';
+  }
+  store.editSlot(target, patch);
+}
+
+// Wird eine Datei noch von einer anderen Stunde verwendet?
+export function fileUsedElsewhere(doc, key, itemId) {
+  return Object.entries(doc.lessons).some(([k, l]) => k !== key && !l.deleted && (l.files || []).some((f) => f.itemId === itemId));
+}
+
 // ── Verschieben (Drag & Drop) ───────────────────────────────
 
 const META_FIELDS = ['updatedAt', 'hidden', 'deleted', 'joinNext', 'split', 'moved', 'extra'];
@@ -446,6 +509,17 @@ function demoDoc() {
   L(2, 4, { subject: 'inf', klass: '3a', thema: 'HTML: Erste Webseite', notizen: 'Nur 1 Stunde – Kurzversion' });
   L(4, 3, { subject: 'dg', klass: '2a', thema: 'Fake News erkennen', notizen: 'Echt oder fake? Einstieg\nFaktencheck in Partnerarbeit', hue: 'Eine Meldung mitbringen und prüfen' });
   L(4, 5, { subject: 'inf', klass: '4ab', thema: 'Python: Schleifen', notizen: 'for-Schleife, Sternchen-Muster' });
+  const ev = (dayOff, title, kind, time = '', ort = '') => {
+    const id = uid();
+    d.events[id] = { id, date: ymd(addDays(mon, dayOff)), title, kind, time, ort, updatedAt: t };
+  };
+  ev(0, 'Konferenz', 't', '14:00', 'Lehrerzimmer');
+  ev(2, 'Wandertag 3. Klassen', 'a');
+  ev(3, 'Abgabe Projekt 4b', 's');
+  ev(3, 'Elternsprechtag', 't', '16:00');
+  d.lessons[`${ymd(mon)}_4`].todos = [{ id: 't1', text: 'Kabel prüfen', done: false }];
+  d.lessons[`${ymd(addDays(mon, 1))}_3`].todos = [{ id: 't2', text: 'Aufgabenkarten ausdrucken (24×)', done: false }, { id: 't3', text: 'Scratch-Konten prüfen', done: true, doneAt: t }];
+  d.lessons[`${ymd(addDays(mon, 4))}_3`].todos = [{ id: 't4', text: 'Laptopwagen 2 reservieren', done: false }, { id: 't5', text: 'Checkliste 26× kopieren', done: false }];
   // Hinweis aus der Vorwoche
   const prev = addDays(mon, -7 + 4);
   d.lessons[`${ymd(prev)}_4`] = { subject: 'dg', klass: '2b', thema: 'Urheberrecht', refl: { values: { zeit: 'zu knapp' }, gut: '', aendern: 'Mehr Zeit zum Ausprobieren am Laptop einplanen.' }, updatedAt: t };
