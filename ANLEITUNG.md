@@ -1,0 +1,108 @@
+# Unterrichtsplaner – Einrichtung
+
+Einmalig ca. 30 Minuten. Alles ist kostenlos, eine Kreditkarte ist nicht nötig.
+
+**So hängt alles zusammen:**
+
+| Teil | Wo | Was liegt dort |
+|---|---|---|
+| App-Code | GitHub Pages | nur das Programm, **keine Daten**, keine Passwörter |
+| Anmeldung | Microsoft Entra (euer Schul-Microsoft-365) | die Freigabe, dass die App in deinen App-Ordner darf |
+| Deine Daten | dein Schul-OneDrive → `Apps/Unterrichtsplaner/planer.json` | Planungen, Reflexionen |
+
+---
+
+## Schritt 1 – GitHub-Konto (5 Min.)
+
+1. Auf **github.com** → „Sign up“ und ein Gratis-Konto anlegen.
+2. **Zwei-Faktor-Anmeldung einschalten** (wichtig für die Sicherheit):
+   Profilbild rechts oben → *Settings* → *Password and authentication* → *Enable two-factor authentication*.
+   Am einfachsten mit der App **Microsoft Authenticator** am iPhone.
+
+## Schritt 2 – App auf GitHub Pages stellen (10 Min.)
+
+1. Rechts oben **+** → *New repository*
+   - Repository name: `unterrichtsplaner`
+   - **Public** auswählen (GitHub Pages ist nur für öffentliche Repositories gratis. Das ist unbedenklich: Dort liegt nur der Programmcode, keine Daten.)
+   - *Create repository*
+2. Auf der neuen Seite: *uploading an existing file* anklicken.
+3. Die ZIP-Datei entpacken und **den Inhalt des Ordners** (also `index.html`, `css`, `js`, … – nicht den Ordner selbst) ins Browserfenster ziehen → unten *Commit changes*.
+4. Im Repository: *Settings* → *Pages* (links) → bei *Branch* **main** und **/ (root)** wählen → *Save*.
+5. Nach 1–2 Minuten steht oben deine Adresse, z. B.
+   `https://DEINNAME.github.io/unterrichtsplaner/`
+
+👉 Die Adresse funktioniert sofort mit dem **Demo-Modus** („Ohne Anmeldung ausprobieren“).
+
+## Schritt 3 – App im Entra Admin Center registrieren (10 Min.)
+
+Als Admin auf **entra.microsoft.com** anmelden.
+
+### 3a. Registrierung
+1. *Identität* → *Anwendungen* → *App-Registrierungen* → **Neue Registrierung**
+   - Name: `Unterrichtsplaner` (so heißt später auch der Ordner in OneDrive)
+   - Unterstützte Kontotypen: **Nur Konten in diesem Organisationsverzeichnis**
+   - Umleitungs-URI: Plattform **Single-Page-Anwendung (SPA)**, URL = deine Adresse aus Schritt 2 **mit** Schrägstrich am Ende, z. B.
+     `https://DEINNAME.github.io/unterrichtsplaner/`
+   - *Registrieren*
+2. Auf der Übersichtsseite **zwei Werte notieren**:
+   - **Anwendungs-ID (Client)**
+   - **Verzeichnis-ID (Mandant)**
+
+### 3b. Berechtigungen – nur das Nötigste
+1. *API-Berechtigungen* → *Berechtigung hinzufügen* → *Microsoft Graph* → **Delegierte Berechtigungen**
+2. Suchen und anhaken: **Files.ReadWrite.AppFolder** → *Berechtigungen hinzufügen*
+3. `User.Read` ist schon da – passt.
+4. **Administratorzustimmung für … erteilen** → Ja.
+
+> ⚠️ Bitte **keine** weiteren Rechte wie `Files.ReadWrite.All` oder `Sites.…` hinzufügen. Die App braucht sie nicht.
+
+### 3c. Nur du darfst dich anmelden
+1. *Identität* → *Anwendungen* → **Unternehmensanwendungen** → `Unterrichtsplaner`
+2. *Eigenschaften* → **Zuweisung erforderlich?** → **Ja** → *Speichern*
+3. *Benutzer und Gruppen* → *Benutzer/Gruppe hinzufügen* → dich selbst auswählen → *Zuweisen*
+
+## Schritt 4 – die zwei Werte eintragen (2 Min.)
+
+1. Im GitHub-Repository die Datei `js/config.js` öffnen → Stift-Symbol (*Edit*).
+2. Die beiden Werte zwischen die Anführungszeichen eintragen:
+   ```js
+   clientId: 'hier die Anwendungs-ID',
+   tenantId: 'hier die Verzeichnis-ID',
+   ```
+3. *Commit changes*. Nach ca. 1 Minute ist die neue Version online.
+
+Diese IDs sind **nicht geheim** – sie dürfen öffentlich sichtbar sein. Ohne Anmeldung mit deinem Konto kann niemand etwas damit anfangen.
+
+## Schritt 5 – Loslegen
+
+1. Deine Adresse öffnen → **Mit Schulkonto anmelden** → „Ja – mein eigenes Gerät“ → anmelden.
+2. *Einstellungen*: Fächer und Klassen anlegen.
+3. *Vorlage A/B*: Stundenplan eintragen, dann festlegen, welche Woche A und welche B ist.
+4. Fertig – die *Woche* zeigt deine Stunden.
+
+### iPhone
+Adresse in **Safari** öffnen → *Teilen*-Symbol → **Zum Home-Bildschirm**. Ab dann wie eine App öffnen (wichtig, damit der Offline-Speicher dauerhaft bleibt).
+Bitte am iPhone einen Gerätecode / Face ID verwenden.
+
+### Schul-PC
+Adresse öffnen → anmelden → **„Nein – Schul-PC“**. Es bleibt nichts auf dem Gerät gespeichert.
+Zum Schluss in den *Einstellungen* auf **Abmelden** – das meldet dich auch bei Microsoft in diesem Browser ab. (Nur das Fenster zu schließen löscht die App-Daten, aber je nach Schul-PC bleibt die Microsoft-Anmeldung im Browser bestehen.) Nach 20 Minuten ohne Aktivität meldet dich die App selbst ab. Den Browser das Passwort **nicht** speichern lassen.
+
+---
+
+## Sicherheit auf einen Blick
+- Die App darf **nur** ihren eigenen Ordner in **deinem** OneDrive lesen und schreiben.
+- Nur du bist der App zugewiesen („Zuweisung erforderlich“).
+- Kein App-Passwort/Geheimnis vorhanden (Anmeldung mit PKCE).
+- Der Code lädt keine fremden Skripte (alles liegt im Repository, strenge Content-Security-Policy).
+- Daten bleiben im Microsoft 365 der Schule; OneDrive speichert automatisch ältere Versionen.
+- Notfall (z. B. iPhone verloren): im Entra Admin Center bei deinem Benutzer *Sitzungen widerrufen*.
+
+## Wenn etwas nicht klappt
+- **„AADSTS50011 … redirect URI“**: Die Adresse in 3a stimmt nicht genau (Schrägstrich am Ende? https?).
+- **„AADSTS50105 … not assigned“**: In 3c dich selbst zuweisen.
+- **„Speichern fehlgeschlagen“**: Einstellungen → Konto prüfen; ggf. Administratorzustimmung (3b, Punkt 4) fehlt.
+- Schulfilter blockiert `github.io`: als Admin die Adresse in der Firewall/dem Filter freigeben.
+
+## Updates
+Neue Versionen bekommst du als ZIP. Hochladen wie in Schritt 2.3 (vorhandene Dateien werden ersetzt) – **`js/config.js` dabei nicht überschreiben**.
