@@ -34,20 +34,34 @@ export const DEFAULT_TIMESLOTS = [
 // Was in den Kacheln der Wochenansicht sichtbar ist
 export const DEFAULT_TILE = { thema: true, notizen: true, zeilen: 3, raum: true, material: false, symbole: true, klassFarbe: true };
 
-const MAPS = ['subjects', 'classes', 'weeks', 'lessons', 'events'];
+// Arten von SuS-Notizen (in den Einstellungen erweiterbar)
+export const DEFAULT_NOTE_CATS = [
+  { id: 'leistung', label: 'Leistung', color: '#2F5FD0' },
+  { id: 'verhalten', label: 'Verhalten', color: '#B3401E' },
+  { id: 'sozial', label: 'Sozial', color: '#2B7D50' },
+  { id: 'eltern', label: 'Elternkontakt', color: '#6E4DC9' },
+];
+
+// students:    { id, vorname, nachname, klass, inactive }
+// notes:       SuS-Notizen { id, text, students: [ids], cat, tone: '+' | '-' | '', lessonKey, date }
+// ideas:       { id, text, subject, klass, usedIn, usedAt }
+// mitarbeit:   Schlüssel "stunde|schüler" → { plus, minus, student, lessonKey, subject, date }
+// assessments: Leistungsfeststellungen { id, klass, subject, title, date, kind, mode: 'note' | 'punkte', max, results: { schülerId: Wert } }
+const MAPS = ['subjects', 'classes', 'weeks', 'lessons', 'events', 'students', 'notes', 'ideas', 'mitarbeit', 'assessments'];
 const BLOCKS = ['settings', 'template'];
 
 export function emptyDoc() {
   // updatedAt: 0 → ein leerer Stand verliert immer gegen echte Daten
   return {
     schema: 2,
-    settings: { reflection: DEFAULT_REFLECTION, timeslots: DEFAULT_TIMESLOTS, tile: DEFAULT_TILE, updatedAt: 0 },
+    settings: { reflection: DEFAULT_REFLECTION, timeslots: DEFAULT_TIMESLOTS, tile: DEFAULT_TILE, noteCats: DEFAULT_NOTE_CATS, updatedAt: 0 },
     subjects: {},
     classes: {},
     template: { A: {}, B: {}, updatedAt: 0 },
     weeks: {},
     lessons: {},
     events: {}, // Termine: { id, date, time, title, ort, kind: 't' | 's' | 'a' }
+    students: {}, notes: {}, ideas: {}, mitarbeit: {}, assessments: {},
   };
 }
 
@@ -76,13 +90,14 @@ export function normalize(doc) {
   if (!Array.isArray(d.settings.reflection)) d.settings.reflection = DEFAULT_REFLECTION;
   if (!Array.isArray(d.settings.timeslots) || !d.settings.timeslots.length) d.settings.timeslots = DEFAULT_TIMESLOTS;
   d.settings.tile = { ...DEFAULT_TILE, ...(d.settings.tile || {}) };
+  if (!Array.isArray(d.settings.noteCats) || !d.settings.noteCats.length) d.settings.noteCats = DEFAULT_NOTE_CATS;
   d.template = { A: {}, B: {}, updatedAt: 0, ...(d.template || {}) };
   return d;
 }
 
 // ── Store ───────────────────────────────────────────────────
 
-const KEYS = { own: 'planer.data', demo: 'planer.demo3' };
+const KEYS = { own: 'planer.data', demo: 'planer.demo4' };
 
 class Store {
   constructor() {
@@ -102,7 +117,7 @@ class Store {
       } catch (e) { console.warn('Lokale Daten unlesbar', e); }
     }
     if (mode === 'demo') {
-      for (const k of ['planer.demo', 'planer.demo2']) localStorage.removeItem(k); // alte Demos
+      for (const k of ['planer.demo', 'planer.demo2', 'planer.demo3']) localStorage.removeItem(k); // alte Demos
       if (!localStorage.getItem(KEYS.demo)) { this.doc = demoDoc(); this.persist(); }
     }
   }
@@ -113,7 +128,7 @@ class Store {
   }
 
   clearLocal() {
-    for (const k of [...Object.values(KEYS), 'planer.demo', 'planer.demo2', 'planer.meta']) localStorage.removeItem(k);
+    for (const k of [...Object.values(KEYS), 'planer.demo', 'planer.demo2', 'planer.demo3', 'planer.meta']) localStorage.removeItem(k);
   }
 
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -186,6 +201,14 @@ class Store {
   setLesson(key, rec, opts) {
     this.doc.lessons[key] = { ...rec, updatedAt: now() };
     this.changed(opts);
+  }
+
+  // Allgemein: Eintrag in einer Sammlung speichern (students, notes, ideas, assessments …)
+  save(map, rec, opts) {
+    const id = rec.id || uid();
+    this.doc[map][id] = { ...this.doc[map][id], ...rec, id, updatedAt: now() };
+    this.changed(opts);
+    return id;
   }
 
   saveEvent(e, opts) {
@@ -523,5 +546,37 @@ function demoDoc() {
   // Hinweis aus der Vorwoche
   const prev = addDays(mon, -7 + 4);
   d.lessons[`${ymd(prev)}_4`] = { subject: 'dg', klass: '2b', thema: 'Urheberrecht', refl: { values: { zeit: 'zu knapp' }, gut: '', aendern: 'Mehr Zeit zum Ausprobieren am Laptop einplanen.' }, updatedAt: t };
+  // Erfundene SuS für die Demo
+  const names = {
+    '1a': ['Lena Berger', 'Tim Kainz', 'Ali Sahin', 'Sophie Huber', 'Jonas Mayr', 'Emma Leitner', 'Lukas Pichler', 'Mia Reiter', 'Sofia Wagner'],
+    '2a': ['Anna Bauer', 'David Gruber', 'Elias Hofer', 'Hannah Moser', 'Leon Steiner', 'Marie Fuchs'],
+    '2b': ['Ben Koller', 'Clara Wimmer', 'Felix Lang', 'Laura Schmid', 'Noah Weiß', 'Sarah Haas'],
+    '3a': ['Julia Eder', 'Max Brunner', 'Nina Holzer', 'Paul Winkler', 'Lea Schwarz'],
+    '4a': ['Jakob Aigner', 'Valentina Baumgartner', 'Simon Reiter'],
+    '4b': ['Lisa Egger', 'Florian Wolf', 'Katharina Berger'],
+  };
+  for (const [klass, list] of Object.entries(names)) {
+    list.forEach((n, i) => {
+      const [vorname, nachname] = n.split(' ');
+      const id = `s-${klass}-${i}`;
+      d.students[id] = { id, vorname, nachname, klass, updatedAt: t };
+    });
+  }
+  d.classes['4ab'].members = ['s-4a-0', 's-4a-1', 's-4b-0', 's-4b-1'];
+  const k1 = `${ymd(addDays(mon, 1))}_3`;
+  const N = (id, text, students, cat, tone, lessonKey, date) => (d.notes[id] = { id, text, students, cat, tone, lessonKey, date, updatedAt: t });
+  N('n1', '@Lena B. hat als Erste die Katze tanzen lassen und anderen geholfen', ['s-1a-0'], 'leistung', '+', k1, ymd(addDays(mon, 1)));
+  N('n2', '@Tim K. @Jonas M. mehrmals Spiele geöffnet – ermahnt', ['s-1a-1', 's-1a-4'], 'verhalten', '-', k1, ymd(addDays(mon, 1)));
+  N('n3', 'Telefonat mit Mutter: möchte zum Robotik-Kurs – Info geschickt', ['s-1a-0'], 'eltern', '', '', ymd(addDays(mon, -12)));
+  for (const [sid, plus, minus] of [['s-1a-0', 3, 0], ['s-1a-1', 1, 2], ['s-1a-3', 2, 0], ['s-1a-4', 0, 1]]) {
+    d.mitarbeit[`${k1}|${sid}`] = { student: sid, lessonKey: k1, subject: 'inf', date: ymd(addDays(mon, 1)), plus, minus, updatedAt: t };
+  }
+  d.assessments.a1 = { id: 'a1', klass: '1a', subject: 'dg', title: 'Test: Ordner & Dateien', date: ymd(addDays(mon, -20)), kind: 'Test', mode: 'punkte', max: 20,
+    results: { 's-1a-0': 19, 's-1a-1': 11, 's-1a-2': 14, 's-1a-3': 17, 's-1a-4': 9, 's-1a-5': 16, 's-1a-6': 13, 's-1a-7': 18 }, updatedAt: t };
+  d.assessments.a2 = { id: 'a2', klass: '1a', subject: 'inf', title: 'Projekt: Scratch-Spiel', date: ymd(addDays(mon, -6)), kind: 'Projekt', mode: 'note',
+    results: { 's-1a-0': '1', 's-1a-1': '3', 's-1a-3': '2', 's-1a-4': '4' }, updatedAt: t };
+  for (const [id, text, subject, klass] of [['i1', 'Passwort-Escape-Room mit 3 Rätseln', 'dg', ''], ['i2', 'Kahoot zu Fake News als Abschluss', 'dg', '2a'], ['i3', 'Micro:bit Würfel programmieren', 'inf', '2b'], ['i4', 'Lehrausgang Druckerei?', '', '']]) {
+    d.ideas[id] = { id, text, subject, klass, updatedAt: t };
+  }
   return d;
 }

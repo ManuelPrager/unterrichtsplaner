@@ -10,6 +10,7 @@ import { renderLesson } from './views/lesson.js';
 import { renderTemplate } from './views/template.js';
 import { renderSettings } from './views/settings.js';
 import { renderToday } from './views/today.js';
+import { renderClasses, renderAssessment } from './views/classes.js';
 
 const app = document.getElementById('app');
 let main;
@@ -89,6 +90,7 @@ function renderLogin(mode) {
 const NAV = [
   ['heute', 'Heute', 'M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'],
   ['woche', 'Woche', 'M3 5h18v15H3zM3 10h18M8 3v4M16 3v4'],
+  ['klassen', 'Klassen', 'M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.4M15.5 4.2a3.5 3.5 0 0 1 0 6.6'],
   ['vorlage', 'Vorlage A/B', 'M4 4h16v16H4zM4 9h16M4 14h16M9 4v16M14 4v16'],
   ['einstellungen', 'Einstellungen', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
 ];
@@ -134,7 +136,7 @@ function renderShell(mode) {
 function route() {
   const raw = location.hash.replace(/^#\/?/, '').split('#')[0];
   const [view, a, b] = raw.split('/');
-  const active = view === 'stunde' ? 'woche' : view || getStart();
+  const active = view === 'stunde' ? 'woche' : view === 'leistung' ? 'klassen' : view || getStart();
   for (const el of document.querySelectorAll('[data-nav]')) el.classList.toggle('on', el.dataset.nav === active);
   const scrollY = window.scrollY;
   switch (view) {
@@ -142,6 +144,8 @@ function route() {
     case 'vorlage': renderTemplate(main); break;
     case 'einstellungen': renderSettings(main); break;
     case 'heute': renderToday(main); break;
+    case 'klassen': renderClasses(main, a, b); break;
+    case 'leistung': renderAssessment(main, a); break;
     case 'woche':
       if (a && /^\d{4}-W\d{2}$/.test(a)) { renderWeek(main, a); break; }
     // fallthrough
