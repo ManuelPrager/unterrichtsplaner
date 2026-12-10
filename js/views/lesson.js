@@ -1,11 +1,9 @@
 import { h, autoGrow, debounce, uid, toast, safeUrl, fmtSize } from '../util.js';
 import { store, slotTime, dayTiles, knownSchwerpunkte, knownRooms, previousHint, nextNo, moveLessons, lessonNos, slotFor, hasContent, copyLesson, COPY_FIELDS, fileUsedElsewhere } from '../store.js';
 import { parseYmd, weekKey, weekday, DAYS, DAYS_LONG, fmtDM, weekNo, mondayOf, addDays, ymd } from '../dates.js';
-import { subjectStyle, subjectLabel, klassLabel, klassChip, stufeText, periodText, timeText, svgIcon, isOneNote } from './common.js';
+import { subjectStyle, subjectLabel, klassLabel, klassChip, stufeText, periodText, timeText, svgIcon, isOneNote, notebookButton } from './common.js';
 import { dialog } from './dialogs.js';
 import { deleteFile, attachFiles, fileDropZone } from '../files.js';
-import { lessonSusSection } from './susnotes.js';
-import { notesOfLesson } from '../students.js';
 import { makeDraggable } from '../drag.js';
 import { BLOCKS, getLayout, saveLayout, foldOf, moveBlock, blockAvailable } from './layout.js';
 import { lessonPlanSection } from './planblock.js';
@@ -69,6 +67,7 @@ export function renderLesson(root, date, period) {
 
   // ── Aktionen ──
   const actions = h('div', { class: 'row gap8 wrap lesson-actions' },
+    slot.klass ? notebookButton(slot.klass) : null,
     periods.length > 1
       ? h('button', { class: 'btn ghost small', onclick: () => { write({ split: true, joinNext: false }); toast('Getrennt – nur diese Woche'); rerender(); } }, '✂ Doppelstunde trennen (diese Woche)')
       : entry.joinable ? h('button', { class: 'btn ghost small', onclick: () => { write({ joinNext: true, split: false }); rerender(); } }, `⛓ Mit der ${nextNo(doc, period)}. Stunde verbinden`) : null,
@@ -172,7 +171,6 @@ export function renderLesson(root, date, period) {
     notizen: { body: () => notizen, filled: Boolean(l.notizen) },
     ablauf: { body: () => ablaufWrap, filled: ablaufFilled },
     todos: { body: () => todoWrap, filled: (l.todos || []).length > 0 },
-    sus: slot.klass ? { body: () => lessonSusSection(slot), filled: notesOfLesson(key).length > 0 } : null,
     material: { body: () => material, filled: Boolean(l.material) },
     hue: { body: () => hue, filled: Boolean(l.hue) },
     after: { body: () => after, filled: Boolean(l.nachher || Object.values(l.refl?.values || {}).some(Boolean)), cls: 'after-box' },

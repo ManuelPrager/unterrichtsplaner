@@ -8,6 +8,7 @@ import { subjectLabel, subjectStyle, klassLabel, klassChip } from './common.js';
 import { dialog } from './dialogs.js';
 import { readTable, downloadXlsx } from '../tabelle.js';
 import { parseFahrplan, parseBildungsplan, bildungSections, parsePool, rowsToText, pid, DIMS } from '../planimport.js';
+import { openOneNoteImport } from './onenote.js';
 import { activePlans, computeLane, deltaText, schoolYear, matchScore, planLabel, poolStatus } from '../jahresplan.js';
 
 const KIND_LABEL = { fahrplan: 'Jahresplan', bildung: 'Bildungsplan', pool: 'Themenpool' };
@@ -22,6 +23,7 @@ export function renderJahresplan(root, planId, classId, layer) {
   const sel = plans.find((p) => p.id === planId) || plans.find((p) => p.kind === 'fahrplan') || plans[0];
   const head = h('div', { class: 'row gap8 center wrap page-head' },
     h('h1', { class: 'grow' }, 'Jahresplan'),
+    h('button', { class: 'btn ghost small', onclick: () => openOneNoteImport() }, '⤓ Vergangene Stunden aus OneNote'),
     h('button', { class: 'btn ghost small', onclick: () => exportAll() }, '⇩ Jahresrückblick (Excel)'),
     h('button', { class: 'btn small', onclick: () => openImport() }, '＋ Plan importieren'));
   if (!plans.length) {

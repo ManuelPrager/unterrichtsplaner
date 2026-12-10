@@ -11,7 +11,6 @@ export const BLOCKS = {
   notizen: { label: 'Notizen', hint: 'nur hier, nicht auf der Kachel' },
   ablauf: { label: 'Ablauf', hint: 'Zeit · Phase · Inhalt · Material' },
   todos: { label: 'To-dos', hint: 'erscheinen auch in der Wochenübersicht' },
-  sus: { label: 'SuS-Notizen', hint: 'landen automatisch beim Kind', feature: 'sus' },
   material: { label: 'Material', hint: '' },
   hue: { label: 'Hausübung', hint: '' },
   after: { label: 'Nach der Stunde', hint: '↩ erscheint bei der nächsten Stunde dieser Klasse' },
@@ -26,7 +25,7 @@ export const FOLD = [
 ];
 
 export const DEFAULT_LAYOUT = {
-  main: ['kurz', 'ziel', 'notizen', 'ablauf', 'todos', 'sus', 'material', 'hue'],
+  main: ['kurz', 'ziel', 'notizen', 'ablauf', 'todos', 'material', 'hue'],
   side: ['plan', 'after', 'links'],
   hidden: [],
   fold: { ablauf: 'auto' },
@@ -74,9 +73,6 @@ export function stepBlock(layout, id, dir) {
 // ── Grundfunktionen ──
 
 export const FEATURES = [
-  ['sus', 'SuS-Notizen & Klassen', 'Notizen zu Kindern mit @, Menüpunkt „Klassen“'],
-  ['mitarbeit', 'Mitarbeit ＋/－', 'in der Stunde und im Profil'],
-  ['leistungen', 'Leistungen', 'Tests, Projekte, Abgaben mit Noten'],
   ['todos', 'To-dos', 'pro Stunde und als Liste neben der Woche'],
   ['ideen', 'Ideen-Speicher', 'neben der Woche'],
   ['memos', '📌 Notizen', 'bleiben, bis du sie abhakst'],

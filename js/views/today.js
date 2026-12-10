@@ -2,14 +2,11 @@ import { h, debounce, autoGrow, setKids } from '../util.js';
 import { focusPlanLine } from './planblock.js';
 import { store, dayTiles, dayDuties, timeslots, slotTime, isReflected, previousHint, setTodo } from '../store.js';
 import { weekKey, weekday, ymd, addDays, DAYS_LONG, fmtDM, weekNo } from '../dates.js';
-import { lessonTile, subjectLabel, klassLabel, periodText, subjectStyle, klassChip } from './common.js';
+import { lessonTile, subjectLabel, klassLabel, periodText, subjectStyle, klassChip, notebookButton } from './common.js';
 import { eventList } from './dialogs.js';
 import { todoPanel } from './week.js';
 import { memoPanel } from './ideas.js';
-import { noteComposer } from './susnotes.js';
-import { notesOfLesson } from '../students.js';
 import { countdownCards, countdownLine } from './countdown.js';
-import { watchBox } from './talks.js';
 import { feature } from './layout.js';
 import { freeOn } from '../ferien.js';
 
@@ -41,7 +38,6 @@ export function renderToday(root) {
   if (free && school && free.kind !== 'ferien') parts.push(h('p', { class: 'notice small' }, `Heute schulfrei: ${free.label}`));
   const ev = feature('termine') ? eventList(date) : null;
   if (ev) parts.push(ev);
-  if (feature('sus') && school) { const w = watchBox({ classId: null }); if (w) parts.push(w); }
 
   const past = tiles.filter((e) => span(e).end && span(e).end <= hhmm);
   const current = tiles.find((e) => span(e).start <= hhmm && hhmm < span(e).end);
@@ -175,11 +171,11 @@ function focusCard(root, item, { doc, hhmm, prev, next }) {
     txt('Material', l.material), txt('Hausübung', l.hue),
     todos.length && feature('todos') ? h('div', { class: 'fx-block' }, h('div', { class: 'label' }, 'To-dos'), todos.map((t) => h('label', { class: 'chk' + (t.done ? ' done' : '') },
       h('input', { type: 'checkbox', checked: t.done, onchange: (ev) => { setTodo(slot.key, t.id, { done: ev.target.checked }); renderToday(root); } }), t.text))) : null,
-    slot.klass && feature('sus') ? watchBox({ classId: slot.klass, subject: slot.subject, rasterHref: `#/klassen/${slot.klass}/raster/${slot.key}` }) : null,
     reflBox,
     h('div', { class: 'row gap8 wrap' },
       prev ? h('button', { class: 'btn ghost small', onclick: prev }, '‹ Vorige') : null,
       !l.entfaellt && feature('reflexion') ? h('button', { class: 'btn ghost small', onclick: showRefl }, isReflected(l) ? '✎ Notizen danach ansehen' : '✎ Nach der Stunde notieren') : null,
+      slot.klass ? notebookButton(slot.klass) : null,
       next ? h('button', { class: 'btn ghost small', onclick: next }, 'Nächste Stunde ›') : null));
   if (past && !l.entfaellt && !isReflected(l) && !l.refl?.skipped && feature('reflexion')) showRefl();
   return card;
@@ -206,15 +202,10 @@ function quickReflection(root, e) {
   }
   const w = debounce((v) => store.editSlot(e.slot, { nachher: v }), 400);
   box.appendChild(autoGrow(h('textarea', { rows: 2, class: 'change', 'aria-label': 'Notizen nach der Stunde', placeholder: 'Notizen nach der Stunde – wo stehen geblieben, was fehlt …', value: store.doc.lessons[e.slot.key]?.nachher || '', oninput: (x) => w(x.target.value), onchange: (x) => { w.cancel(); store.editSlot(e.slot, { nachher: x.target.value }); } })));
-  if (e.slot.klass && feature('sus')) {
-    const n = notesOfLesson(e.slot.key).length;
-    const sus = h('details', { class: 'quick-sus' }, h('summary', null, `SuS-Notiz${n ? ` (${n} gespeichert)` : ''}`),
-      noteComposer({ classId: e.slot.klass, lessonKey: e.slot.key, date: e.slot.date, onSaved: () => { sus.querySelector('summary').textContent = `SuS-Notiz (${notesOfLesson(e.slot.key).length} gespeichert)`; } }));
-    box.appendChild(sus);
-  }
   box.appendChild(h('div', { class: 'row gap8' },
     h('button', { class: 'btn small', onclick: () => renderToday(root) }, 'Fertig'),
     h('button', { class: 'link-btn', onclick: () => { write({ skipped: true }); renderToday(root); } }, 'Heute nicht'),
-    h('a', { class: 'link-btn', href: `#/stunde/${e.slot.date}/${e.slot.period}` }, 'Ganze Stunde öffnen')));
+    h('a', { class: 'link-btn', href: `#/stunde/${e.slot.date}/${e.slot.period}` }, 'Ganze Stunde öffnen'),
+    e.slot.klass ? notebookButton(e.slot.klass) : null));
   return box;
 }

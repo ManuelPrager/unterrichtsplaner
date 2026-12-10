@@ -17,6 +17,13 @@ export function subjectLabel(subjectId, long = false) {
 
 export const klassLabel = (id) => store.klass(id)?.name || '';
 
+// Knopf zum OneNote-Abschnitt der Klasse (Link aus den Einstellungen)
+export function notebookButton(classId, small = true) {
+  const url = store.klass(classId)?.onenote;
+  if (!url) return null;
+  return h('a', { class: 'btn ghost' + (small ? ' small' : '') + ' nb-btn', href: url, target: '_blank', rel: 'noopener', title: 'OneNote der Klasse öffnen' }, `📓 OneNote ${klassLabel(classId)}`);
+}
+
 export function klassColor(id) {
   const c = store.klass(id);
   if (!c) return '#5B6472';

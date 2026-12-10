@@ -1,5 +1,5 @@
-import { h, uid, toast, SUBJECT_COLORS, CLASS_COLORS, getStart, setStart } from '../util.js';
-import { store, normalize, merge, DEFAULT_REFLECTION, DEFAULT_TIMESLOTS, DEFAULT_NOTE_CATS, stufeOf } from '../store.js';
+import { h, uid, toast, SUBJECT_COLORS, CLASS_COLORS, getStart, setStart, safeUrl } from '../util.js';
+import { store, normalize, merge, DEFAULT_REFLECTION, DEFAULT_TIMESLOTS, stufeOf } from '../store.js';
 import { klassColor } from './common.js';
 import { tileOptions } from './week.js';
 import { ferienList, DEFAULT_FERIEN } from '../ferien.js';
@@ -43,6 +43,8 @@ export function renderSettings(root) {
     }))),
     h('input', { class: 'grow', value: c.name, 'aria-label': 'Klasse', onchange: (e) => { store.saveClass({ id: c.id, name: e.target.value.trim() || c.name }); rerender(); } }),
     h('span', { class: 'muted small nowrap' }, stufeOf(c.name) ? `${stufeOf(c.name)}. Stufe` : ''),
+    h('input', { class: 'grow cls-onenote', value: c.onenote || '', placeholder: '📓 OneNote-Link (optional)', 'aria-label': `OneNote-Link für ${c.name}`,
+      onchange: (e) => { const v = e.target.value.trim(); if (v && !safeUrl(v)) { alert('Bitte einen Link einfügen, der mit https:// oder onenote: beginnt.'); return; } store.saveClass({ id: c.id, onenote: v ? safeUrl(v) : '' }); } }),
     h('button', { class: 'x-btn', 'aria-label': `${c.name} löschen`, onclick: () => { if (confirm(`Klasse ${c.name} löschen?`)) { store.saveClass({ id: c.id, deleted: true }); rerender(); } } }, '×'),
   )));
   const newClass = h('form', {
@@ -118,22 +120,6 @@ export function renderSettings(root) {
   h('input', { name: 'options', class: 'grow', placeholder: 'Auswahl: ruhig, ok, laut (leer = Freitext)', 'aria-label': 'Auswahlmöglichkeiten' }),
   h('button', { class: 'btn' }, 'Hinzufügen'));
 
-  // ── Notiz-Arten (SuS-Notizen) ──
-  const ncats = doc.settings.noteCats;
-  const saveCats = (next) => { store.setSettings({ noteCats: next }); rerender(); };
-  const catList = h('div', { class: 'stack gap8' }, ncats.map((c, i) => h('div', { class: 'list-row' },
-    h('input', { type: 'color', value: c.color, 'aria-label': `Farbe ${c.label}`, onchange: (e) => saveCats(ncats.map((x, j) => (j === i ? { ...x, color: e.target.value } : x))) }),
-    h('input', { class: 'grow', value: c.label, 'aria-label': 'Name der Notiz-Art', onchange: (e) => saveCats(ncats.map((x, j) => (j === i ? { ...x, label: e.target.value.trim() || x.label } : x))) }),
-    h('button', { class: 'x-btn', 'aria-label': `${c.label} entfernen`, onclick: () => { if (ncats.length > 1 && confirm(`„${c.label}“ entfernen? Bestehende Notizen behalten ihren Text.`)) saveCats(ncats.filter((_, j) => j !== i)); } }, '×'))));
-  const newCat = h('form', {
-    class: 'row gap8 wrap', onsubmit: (e) => {
-      e.preventDefault();
-      const label = String(new FormData(e.target).get('label')).trim();
-      if (!label) return;
-      saveCats([...ncats, { id: uid(), label, color: CLASS_COLORS[ncats.length % CLASS_COLORS.length] }]);
-    },
-  }, h('input', { name: 'label', class: 'grow', placeholder: 'Neue Art, z. B. Hausübung, Förderung', 'aria-label': 'Neue Notiz-Art' }), h('button', { class: 'btn' }, 'Hinzufügen'));
-
   // ── Ferien & schulfreie Tage ──
   const fl = ferienList(doc);
   const saveFerien = (next) => { store.setSettings({ ferien: next }); rerender(); };
@@ -185,7 +171,7 @@ export function renderSettings(root) {
   root.replaceChildren(h('section', { class: 'page settings stack gap18' },
     h('h1', null, 'Einstellungen'),
     card('Fächer', h('p', { class: 'muted small' }, 'Die Farbe bestimmt die Farbe der Kacheln.'), subjects, newSubject),
-    card('Klassen', h('p', { class: 'muted small' }, 'Die Farbe ist das Etikett der Klasse in den Kacheln. Die Schulstufe ergibt sich aus dem Namen (1a → 5. Stufe).'), classes, newClass),
+    card('Klassen', h('p', { class: 'muted small' }, 'Die Farbe ist das Etikett der Klasse in den Kacheln. Die Schulstufe ergibt sich aus dem Namen (1a → 5. Stufe). Der OneNote-Link (z. B. zum Abschnitt der Klasse in deinem Notizbuch) erscheint als Knopf 📓 in der Stunde und unter „Heute“ – Notizen zu Kindern bleiben so in OneNote, nicht in der App.'), classes, newClass),
     card('Zeitraster', h('p', { class: 'muted small' }, 'Uhrzeiten der Stunden und Pausen. Pausen brauchst du für Pausenaufsichten.'), raster,
       h('div', { class: 'row gap8 wrap' },
         h('button', { class: 'btn ghost small', onclick: addLesson }, '+ Stunde am Ende'),
@@ -194,17 +180,6 @@ export function renderSettings(root) {
     card('Kacheln in der Wochenansicht', tileOptions()),
     card('Auswahl nach der Stunde', h('p', { class: 'muted small', id: 'reflexion' }, 'z. B. Zeitplanung, Stoff geschafft. Auswahlfelder erscheinen als Knöpfe, Felder ohne Auswahl als Freitext.'), reflList, newField,
       h('button', { class: 'link-btn', onclick: () => { if (confirm('Standardfelder wiederherstellen?')) saveFields(DEFAULT_REFLECTION); } }, 'Standardfelder wiederherstellen')),
-    card('SuS: Fairness & Frühwarnungen',
-      h('label', { class: 'row gap8 center' }, h('span', { class: 'grow' }, '⏱ „Lange nichts erfasst“ ab'),
-        h('select', { class: 'small-select', onchange: (e) => store.setSettings({ sus: { ...store.doc.settings.sus, fairWeeks: Number(e.target.value) } }) },
-          [0, 2, 3, 4, 6, 8].map((w) => h('option', { value: String(w), selected: Number(store.doc.settings.sus.fairWeeks) === w }, w ? `${w} Wochen` : 'aus')))),
-      h('p', { class: 'muted small' }, 'Zählt Notizen und Mitarbeit. Erscheint im Raster, im Überblick und unter „Heute“.'),
-      h('div', { class: 'row gap8 wrap' },
-        h('label', { class: 'field' }, 'Frist Frühwarnungen 1. Semester', h('input', { type: 'date', value: store.doc.settings.sus.fwFrist1, onchange: (e) => store.setSettings({ sus: { ...store.doc.settings.sus, fwFrist1: e.target.value } }) })),
-        h('label', { class: 'field' }, 'Frist Frühwarnungen 2. Semester', h('input', { type: 'date', value: store.doc.settings.sus.fwFrist2, onchange: (e) => store.setSettings({ sus: { ...store.doc.settings.sus, fwFrist2: e.target.value } }) }))),
-      h('p', { class: 'muted small' }, 'So, wie eure Schule sie vorgibt. Noch nicht verschickte Frühwarnungen zeigen die Frist unter „Heute“.')),
-    card('Arten von SuS-Notizen', h('p', { class: 'muted small' }, 'Zum Einordnen und Filtern im Profil eines Kindes.'), catList, newCat,
-      h('button', { class: 'link-btn', onclick: () => { if (confirm('Standard-Arten wiederherstellen?')) saveCats(DEFAULT_NOTE_CATS); } }, 'Standard wiederherstellen')),
     card('Ferien & schulfreie Tage', h('p', { class: 'muted small' }, 'Vorausgefüllt für Niederösterreich 2026/27 – bitte mit dem Schulkalender abgleichen und schulautonome Tage ergänzen. Daraus rechnen der Countdown und später der Jahresplan.'), ferienRows, newFree,
       h('button', { class: 'link-btn', onclick: () => { if (confirm('Ferientermine auf NÖ 2026/27 zurücksetzen?')) saveFerien(DEFAULT_FERIEN); } }, 'NÖ-Standard wiederherstellen')),
     card('Startseite auf diesem Gerät',
