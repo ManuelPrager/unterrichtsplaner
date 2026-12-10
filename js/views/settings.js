@@ -2,6 +2,7 @@ import { h, uid, toast, SUBJECT_COLORS, CLASS_COLORS, getStart, setStart } from 
 import { store, normalize, merge, DEFAULT_REFLECTION, DEFAULT_TIMESLOTS, DEFAULT_NOTE_CATS, stufeOf } from '../store.js';
 import { klassColor } from './common.js';
 import { tileOptions } from './week.js';
+import { ferienList, DEFAULT_FERIEN } from '../ferien.js';
 import { currentAccount, logout } from '../auth.js';
 import { getTheme, setTheme } from '../theme.js';
 import { syncNow, isDirty } from '../sync.js';
@@ -133,6 +134,30 @@ export function renderSettings(root) {
     },
   }, h('input', { name: 'label', class: 'grow', placeholder: 'Neue Art, z. B. Hausübung, Förderung', 'aria-label': 'Neue Notiz-Art' }), h('button', { class: 'btn' }, 'Hinzufügen'));
 
+  // ── Ferien & schulfreie Tage ──
+  const fl = ferienList(doc);
+  const saveFerien = (next) => { store.setSettings({ ferien: next }); rerender(); };
+  const KIND = { ferien: 'Ferien', frei: 'schulfrei', start: 'Schulbeginn' };
+  const ferienRows = h('div', { class: 'stack gap6' }, fl.map((f) => h('div', { class: 'list-row ferien-row' },
+    h('input', { class: 'grow', value: f.label, 'aria-label': 'Bezeichnung', onchange: (e) => saveFerien(fl.map((x) => (x.id === f.id ? { ...x, label: e.target.value.trim() || x.label } : x))) }),
+    h('input', { type: 'date', class: 'date', value: f.from, 'aria-label': `${f.label} von`, onchange: (e) => saveFerien(fl.map((x) => (x.id === f.id ? { ...x, from: e.target.value, to: x.to < e.target.value ? e.target.value : x.to } : x))) }),
+    f.kind === 'start' ? h('span', { class: 'date muted small' }) : h('input', { type: 'date', class: 'date', value: f.to, 'aria-label': `${f.label} bis`, onchange: (e) => saveFerien(fl.map((x) => (x.id === f.id ? { ...x, to: e.target.value } : x))) }),
+    h('span', { class: 'muted small kind' }, KIND[f.kind] || ''),
+    h('button', { class: 'x-btn', 'aria-label': `${f.label} entfernen`, onclick: () => { if (confirm(`„${f.label}“ entfernen?`)) saveFerien(fl.filter((x) => x.id !== f.id)); } }, '×'))));
+  const newFree = h('form', {
+    class: 'row gap8 wrap', onsubmit: (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const label = String(fd.get('label')).trim(), from = String(fd.get('from')), to = String(fd.get('to') || from);
+      if (!label || !from) { toast('Bezeichnung und Datum angeben'); return; }
+      saveFerien([...fl, { id: uid(), kind: fd.get('kind') === 'ferien' ? 'ferien' : 'frei', label, from, to: to < from ? from : to }]);
+    },
+  }, h('input', { name: 'label', class: 'grow', placeholder: 'z. B. Schulautonom frei', 'aria-label': 'Bezeichnung' }),
+  h('input', { name: 'from', type: 'date', class: 'date', 'aria-label': 'von' }),
+  h('input', { name: 'to', type: 'date', class: 'date', 'aria-label': 'bis (optional)' }),
+  h('select', { name: 'kind', class: 'small-select', 'aria-label': 'Art' }, h('option', { value: 'frei' }, 'schulfrei'), h('option', { value: 'ferien' }, 'Ferien')),
+  h('button', { class: 'btn' }, 'Hinzufügen'));
+
   // ── Sicherung ──
   const download = () => {
     const blob = new Blob([JSON.stringify(store.doc, null, 1)], { type: 'application/json' });
@@ -167,10 +192,21 @@ export function renderSettings(root) {
         h('button', { class: 'btn ghost small', onclick: addBreak }, '+ Pause'),
         h('button', { class: 'link-btn', onclick: () => { if (confirm('Zeitraster auf den Standard zurücksetzen?')) saveSlots(DEFAULT_TIMESLOTS); } }, 'Standard wiederherstellen'))),
     card('Kacheln in der Wochenansicht', tileOptions()),
-    card('Reflexionsfelder', h('p', { class: 'muted small', id: 'reflexion' }, 'Auswahlfelder erscheinen als Knöpfe, Felder ohne Auswahl als Freitext.'), reflList, newField,
+    card('Auswahl nach der Stunde', h('p', { class: 'muted small', id: 'reflexion' }, 'z. B. Zeitplanung, Stoff geschafft. Auswahlfelder erscheinen als Knöpfe, Felder ohne Auswahl als Freitext.'), reflList, newField,
       h('button', { class: 'link-btn', onclick: () => { if (confirm('Standardfelder wiederherstellen?')) saveFields(DEFAULT_REFLECTION); } }, 'Standardfelder wiederherstellen')),
+    card('SuS: Fairness & Frühwarnungen',
+      h('label', { class: 'row gap8 center' }, h('span', { class: 'grow' }, '⏱ „Lange nichts erfasst“ ab'),
+        h('select', { class: 'small-select', onchange: (e) => store.setSettings({ sus: { ...store.doc.settings.sus, fairWeeks: Number(e.target.value) } }) },
+          [0, 2, 3, 4, 6, 8].map((w) => h('option', { value: String(w), selected: Number(store.doc.settings.sus.fairWeeks) === w }, w ? `${w} Wochen` : 'aus')))),
+      h('p', { class: 'muted small' }, 'Zählt Notizen und Mitarbeit. Erscheint im Raster, im Überblick und unter „Heute“.'),
+      h('div', { class: 'row gap8 wrap' },
+        h('label', { class: 'field' }, 'Frist Frühwarnungen 1. Semester', h('input', { type: 'date', value: store.doc.settings.sus.fwFrist1, onchange: (e) => store.setSettings({ sus: { ...store.doc.settings.sus, fwFrist1: e.target.value } }) })),
+        h('label', { class: 'field' }, 'Frist Frühwarnungen 2. Semester', h('input', { type: 'date', value: store.doc.settings.sus.fwFrist2, onchange: (e) => store.setSettings({ sus: { ...store.doc.settings.sus, fwFrist2: e.target.value } }) }))),
+      h('p', { class: 'muted small' }, 'So, wie eure Schule sie vorgibt. Noch nicht verschickte Frühwarnungen zeigen die Frist unter „Heute“.')),
     card('Arten von SuS-Notizen', h('p', { class: 'muted small' }, 'Zum Einordnen und Filtern im Profil eines Kindes.'), catList, newCat,
       h('button', { class: 'link-btn', onclick: () => { if (confirm('Standard-Arten wiederherstellen?')) saveCats(DEFAULT_NOTE_CATS); } }, 'Standard wiederherstellen')),
+    card('Ferien & schulfreie Tage', h('p', { class: 'muted small' }, 'Vorausgefüllt für Niederösterreich 2026/27 – bitte mit dem Schulkalender abgleichen und schulautonome Tage ergänzen. Daraus rechnen der Countdown und später der Jahresplan.'), ferienRows, newFree,
+      h('button', { class: 'link-btn', onclick: () => { if (confirm('Ferientermine auf NÖ 2026/27 zurücksetzen?')) saveFerien(DEFAULT_FERIEN); } }, 'NÖ-Standard wiederherstellen')),
     card('Startseite auf diesem Gerät',
       h('p', { class: 'muted small' }, 'Gilt nur für dieses Gerät – z. B. am iPhone „Heute“, am PC „Woche“.'),
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Startseite' }, [['woche', 'Woche'], ['heute', 'Heute']].map(([v, t]) =>
@@ -199,7 +235,7 @@ export function renderSettings(root) {
         },
       }, store.mode === 'demo' ? 'Demo beenden' : 'Abmelden')),
   ));
-  if (location.hash.endsWith('#reflexion')) document.getElementById('reflexion')?.scrollIntoView();
+  if (location.hash.endsWith('#reflexion')) { const r = document.getElementById('reflexion'); if (r) { r.scrollIntoView(); } }
 }
 
 function card(title, ...children) {

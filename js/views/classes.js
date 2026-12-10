@@ -8,6 +8,10 @@ import { readTable, detectColumns, normClass } from '../tabelle.js';
 import { subjectLabel, klassLabel, klassColor, subjectStyle } from './common.js';
 import { dialog } from './dialogs.js';
 import { noteItem, noteComposer, cats } from './susnotes.js';
+import { feature } from './layout.js';
+import { rasterView } from './raster.js';
+import { overviewView } from './overview.js';
+import { talksSection } from './talks.js';
 
 const live = (x) => x && !x.deleted;
 let search = '';
@@ -25,18 +29,20 @@ function membersAll(classId) {
   return allStudents().filter((s) => s.klass === classId).sort(byName);
 }
 
-export function renderClasses(root, classId, sub) {
+export function renderClasses(root, classId, sub, extra) {
   const classes = store.classList();
   if (!classes.length) {
     root.replaceChildren(h('section', { class: 'page' }, h('div', { class: 'notice' }, h('b', null, 'Noch keine Klassen angelegt.'), h('a', { class: 'btn', href: '#/einstellungen' }, 'Klassen anlegen'))));
     return;
   }
   const id = classes.some((c) => c.id === classId) ? classId : classes[0].id;
-  const isAss = sub === 'leistungen';
-  const studentId = !isAss && sub && store.doc.students[sub] ? sub : null;
+  const SUBS = ['leistungen', 'raster', 'ueberblick'];
+  const mode = SUBS.includes(sub) ? sub : '';
+  const isAss = mode === 'leistungen';
+  const studentId = !mode && sub && store.doc.students[sub] ? sub : null;
 
   const tabs = h('div', { class: 'class-tabs', role: 'tablist' }, classes.map((c) => h('a', {
-    class: 'class-tab' + (c.id === id ? ' on' : ''), href: `#/klassen/${c.id}${isAss ? '/leistungen' : ''}`, style: { '--k': klassColor(c.id) },
+    class: 'class-tab' + (c.id === id ? ' on' : ''), href: `#/klassen/${c.id}${mode ? '/' + mode : ''}`, style: { '--k': klassColor(c.id) },
   }, c.name, h('span', { class: 'count' }, String(studentsOf(c.id).length)))));
 
   const header = h('header', { class: 'page-head row gap8 wrap' },
@@ -44,10 +50,12 @@ export function renderClasses(root, classId, sub) {
     h('button', { class: 'btn ghost small', onclick: openImport }, '⇪ Klassenliste importieren'));
 
   const subTabs = h('div', { class: 'seg', role: 'group' },
-    h('a', { class: 'seg-btn' + (!isAss ? ' on' : ''), href: `#/klassen/${id}` }, 'Schüler:innen'),
-    h('a', { class: 'seg-btn' + (isAss ? ' on' : ''), href: `#/klassen/${id}/leistungen` }, 'Leistungen'));
+    h('a', { class: 'seg-btn' + (!mode ? ' on' : ''), href: `#/klassen/${id}` }, 'Schüler:innen'),
+    h('a', { class: 'seg-btn' + (mode === 'raster' ? ' on' : ''), href: `#/klassen/${id}/raster` }, 'Raster'),
+    h('a', { class: 'seg-btn' + (mode === 'ueberblick' ? ' on' : ''), href: `#/klassen/${id}/ueberblick` }, 'Überblick'),
+    feature('leistungen') ? h('a', { class: 'seg-btn' + (isAss ? ' on' : ''), href: `#/klassen/${id}/leistungen` }, 'Leistungen') : null);
 
-  const body = isAss ? assessmentList(id) : h('div', { class: 'cls-cols' + (studentId ? ' has-profile' : '') }, studentList(root, id, studentId), studentId ? profile(id, studentId) : h('div', { class: 'cls-profile empty hide-mobile' }, h('p', { class: 'muted' }, 'Links ein Kind auswählen – oder in einer Stunde mit @Name eine Notiz schreiben.')));
+  const body = mode === 'raster' ? rasterView(id, extra || null) : mode === 'ueberblick' ? overviewView(id) : isAss ? assessmentList(id) : h('div', { class: 'cls-cols' + (studentId ? ' has-profile' : '') }, studentList(root, id, studentId), studentId ? profile(id, studentId) : h('div', { class: 'cls-profile empty hide-mobile' }, h('p', { class: 'muted' }, 'Links ein Kind auswählen – oder in einer Stunde mit @Name eine Notiz schreiben.')));
 
   root.replaceChildren(h('section', { class: 'page classes' + (studentId ? ' with-profile' : '') }, header, tabs, h('div', { class: 'row gap8 wrap no-print' }, subTabs), body));
 }
@@ -70,7 +78,7 @@ function studentList(root, classId, selected) {
         h('span', { class: 'avatar', style: { '--k': klassColor(s.klass) } }, initials(s)),
         h('span', { class: 'stack grow' }, h('span', { class: 'stu-name' }, `${s.nachname} ${s.vorname}`),
           h('span', { class: 'muted small' }, s.inactive ? 'nicht mehr in der Klassenliste' : notes.length ? `${notes.length} Notiz${notes.length > 1 ? 'en' : ''} · zuletzt ${dateText(notes[0].date)}` : 'noch keine Notizen')),
-        ma.plus || ma.minus ? h('span', { class: 'ma-sum' }, ma.plus ? h('span', { class: 'plus' }, `＋${ma.plus}`) : null, ma.minus ? h('span', { class: 'minus' }, ` －${ma.minus}`) : null) : null);
+        feature('mitarbeit') && (ma.plus || ma.minus) ? h('span', { class: 'ma-sum' }, ma.plus ? h('span', { class: 'plus' }, `＋${ma.plus}`) : null, ma.minus ? h('span', { class: 'minus' }, ` －${ma.minus}`) : null) : null);
     }) : [h('p', { class: 'muted small' }, q ? 'Niemand gefunden.' : group ? 'Diese Gruppe hat noch keine Mitglieder.' : 'Noch keine SuS – Klassenliste importieren oder einzeln hinzufügen.')]));
   };
   const input = h('input', { type: 'search', placeholder: 'Suchen …', value: search, 'aria-label': 'SuS suchen', oninput: (e) => { search = e.target.value; draw(); } });
@@ -110,18 +118,19 @@ function profile(classId, sid) {
         h('button', { class: 'btn ghost small', onclick: () => openStudentDialog(s, classId) }, 'Bearbeiten'))),
     h('div', { class: 'stats' },
       stat(String(notes.length), 'Notizen'),
-      ...(subjects.length ? subjects : [null]).map((sub) => {
+      ...(!feature('mitarbeit') ? [] : subjects.length ? subjects : [null]).map((sub) => {
         const m = mitarbeitOf(sid, { date: today, subject: sub });
         return stat(h('span', null, h('span', { class: 'plus' }, `＋${m.plus}`), ' ', h('span', { class: 'minus' }, `－${m.minus}`)), `Mitarbeit${sub ? ' ' + subjectLabel(sub) : ''} · ${semesterLabel(today).replace(' Semester', '. Sem.').replace('..', '.')}`);
       }),
-      stat(fmtAvg(avg(grades)), `Ø Leistungen (${grades.length})`)),
+      feature('leistungen') ? stat(fmtAvg(avg(grades)), `Ø Leistungen (${grades.length})`) : null),
+    talksSection(s, redraw),
     h('section', { class: 'stack gap8' },
       h('div', { class: 'row gap6 wrap no-print cat-filter' }, h('span', { class: 'muted small' }, 'Zeigen:'),
         h('button', { class: 'cat pick' + (!catFilter ? ' on' : ''), onclick: () => { catFilter = ''; redraw(); } }, `Alle ${notes.length}`),
         ...cats().map((c) => h('button', { class: 'cat pick' + (catFilter === c.id ? ' on' : ''), style: { '--cat': c.color }, onclick: () => { catFilter = catFilter === c.id ? '' : c.id; redraw(); } }, `${c.label} ${counts[c.id]}`))),
       h('div', { class: 'no-print' }, noteComposer({ classId: s.klass, date: today, preset: s, onSaved: redraw })),
       h('div', { class: 'timeline stack' }, shown.length ? shown.map((n) => noteItem(n, { where: true, onChange: redraw })) : h('p', { class: 'muted small' }, 'Keine Notizen.'))),
-    ass.length ? h('section', { class: 'stack gap6' },
+    feature('leistungen') && ass.length ? h('section', { class: 'stack gap6' },
       h('h3', { class: 'label' }, 'Leistungen'),
       ...ass.map((a) => {
         const g = resultGrade(a, sid);

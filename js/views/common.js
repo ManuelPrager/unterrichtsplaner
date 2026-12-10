@@ -1,5 +1,7 @@
-import { h, debounce, CLASS_COLORS } from '../util.js';
-import { store, hasContent, slotTime, stufeOf } from '../store.js';
+import { h, debounce, CLASS_COLORS, toast } from '../util.js';
+import { attachFiles, fileDropZone } from '../files.js';
+import { feature } from './layout.js';
+import { store, hasContent, slotTime, stufeOf, previousHint } from '../store.js';
 
 export function subjectStyle(subjectId) {
   const s = store.subject(subjectId);
@@ -102,6 +104,11 @@ export function lessonTile(entry, { today = false, mobile = false } = {}) {
     extra.length ? h('span', { class: 'tile-extra' }, extra.join(' · ')) : null,
     h('span', { class: 'grow' }),
     opt.raum && slot.raum ? h('span', { class: 'tile-room', title: slot.raum }, slot.raum) : null,
+    l.entfaellt ? null : h('button', {
+      class: 'tick' + (l.fertig ? ' on' : ''), 'aria-pressed': l.fertig ? 'true' : 'false',
+      title: l.fertig ? 'Fertig geplant (antippen zum Aufheben)' : 'Als fertig geplant abhaken', 'aria-label': `${subjectLabel(slot.subject)} ${klassLabel(slot.klass)} fertig geplant`,
+      onclick: (e) => { const on = !store.doc.lessons[slot.key]?.fertig; store.editSlot(slot, { fertig: on }); e.currentTarget.classList.toggle('on', on); e.currentTarget.setAttribute('aria-pressed', String(on)); },
+    }, '✓'),
     h('a', { class: 'tile-open', href: `#/stunde/${slot.date}/${slot.period}`, 'aria-label': `Details: ${subjectLabel(slot.subject)} ${klassLabel(slot.klass)}, ${periodText(periods)}`, title: 'Details öffnen' }, svgIcon('open', 15)),
   );
   tile.appendChild(head);
@@ -111,17 +118,27 @@ export function lessonTile(entry, { today = false, mobile = false } = {}) {
   const label = `${subjectLabel(slot.subject)} ${klassLabel(slot.klass)}`;
   if (opt.thema) {
     tile.appendChild(field('thema', h('input', {
-      class: 'tile-thema', value: l.thema || '', placeholder: l.entfaellt ? '' : 'noch nicht geplant', 'aria-label': `Thema ${label}`, enterkeyhint: 'done',
+      class: 'tile-thema', value: l.thema || '', placeholder: l.entfaellt ? '' : 'Thema …', 'aria-label': `Thema ${label}`, enterkeyhint: 'done',
       onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
     })));
-  } else if (!hasContent(l)) {
-    tile.appendChild(h('div', { class: 'tile-empty' }, 'noch nicht geplant'));
   }
   if (opt.notizen) {
     const rows = Math.max(1, Math.min(8, Number(opt.zeilen) || 3)) + (double ? 1 : 0);
-    tile.appendChild(field('notizen', h('textarea', {
-      class: 'tile-notes', rows, value: l.notizen || '', placeholder: 'Notizen …', 'aria-label': `Notizen ${label}`,
+    tile.appendChild(field('kurz', h('textarea', {
+      class: 'tile-notes', rows, value: l.kurz || '', placeholder: 'Kurznotiz …', 'aria-label': `Kurznotiz ${label}`,
     })));
+  }
+  // ↩ Notizen nach der letzten Stunde dieser Klasse
+  const lines = Number(opt.letzteZeilen ?? 2);
+  if (lines > 0 && !l.entfaellt && slot.klass && !(opt.letzteBis === 'fertig' && l.fertig)) {
+    const prev = previousHint(doc, slot);
+    if (prev) {
+      const [pd, pp] = prev.key.split('_');
+      tile.appendChild(h('a', {
+        class: 'tile-prev', href: `#/stunde/${pd}/${pp}`, style: { '--lines': String(lines) },
+        title: `Letztes Mal (${pd.slice(8, 10)}.${pd.slice(5, 7)}.): ${prev.text}`,
+      }, h('b', null, '↩ '), prev.text));
+    }
   }
   if (opt.material) {
     tile.appendChild(field('material', h('input', {
@@ -136,9 +153,16 @@ export function lessonTile(entry, { today = false, mobile = false } = {}) {
       links.length - on ? h('span', { title: 'Links' }, svgIcon('link', 13), String(links.length - on)) : null,
       (l.files || []).length ? h('span', { title: 'Anhänge' }, svgIcon('clip', 13), String(l.files.length)) : null,
       l.hue ? h('span', { title: 'Hausübung' }, svgIcon('book', 13), 'HÜ') : null,
-      openTodos(l) ? h('span', { class: 'todo-badge', title: 'offene To-dos' }, `☐ ${openTodos(l)}`) : null,
+      feature('todos') && openTodos(l) ? h('span', { class: 'todo-badge', title: 'offene To-dos' }, `☐ ${openTodos(l)}`) : null,
     ].filter(Boolean);
     if (icons.length) tile.appendChild(h('div', { class: 'tile-icons' }, icons));
   }
+  // Dateien aus dem Explorer auf die Kachel ziehen = anhängen
+  fileDropZone(tile, async (files) => {
+    tile.classList.add('uploading');
+    const n = await attachFiles(slot, files, (t) => t && toast(t));
+    tile.classList.remove('uploading');
+    if (n) { toast(n === 1 ? 'Datei angehängt' : `${n} Dateien angehängt`); store.emit({ local: true }); }
+  });
   return tile;
 }

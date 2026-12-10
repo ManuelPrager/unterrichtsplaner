@@ -1,10 +1,15 @@
 import { h, autoGrow, debounce, uid, toast, safeUrl, fmtSize } from '../util.js';
-import { store, dayTiles, knownSchwerpunkte, knownRooms, previousHint, nextNo, moveLessons, lessonNos, slotFor, hasContent, copyLesson, COPY_FIELDS, fileUsedElsewhere } from '../store.js';
+import { store, slotTime, dayTiles, knownSchwerpunkte, knownRooms, previousHint, nextNo, moveLessons, lessonNos, slotFor, hasContent, copyLesson, COPY_FIELDS, fileUsedElsewhere } from '../store.js';
 import { parseYmd, weekKey, weekday, DAYS, DAYS_LONG, fmtDM, weekNo, mondayOf, addDays, ymd } from '../dates.js';
 import { subjectStyle, subjectLabel, klassLabel, klassChip, stufeText, periodText, timeText, svgIcon, isOneNote } from './common.js';
 import { dialog } from './dialogs.js';
-import { uploadFile, deleteFile, MAX_SIZE } from '../files.js';
+import { deleteFile, attachFiles, fileDropZone } from '../files.js';
 import { lessonSusSection } from './susnotes.js';
+import { notesOfLesson } from '../students.js';
+import { makeDraggable } from '../drag.js';
+import { BLOCKS, getLayout, saveLayout, foldOf, moveBlock, blockAvailable } from './layout.js';
+
+const openMem = new Map();      // auf-/zugeklappte Bausteine (bis zum Neuladen)
 
 export function renderLesson(root, date, period) {
   period = Number(period);
@@ -145,25 +150,72 @@ export function renderLesson(root, date, period) {
   };
   renderTodos();
 
-  const notizen = autoGrow(txt('notizen', h('textarea', { rows: 4, class: 'notes', placeholder: 'Freie Notizen: Ideen, Differenzierung, To-dos …', value: l.notizen || '' })));
+  const kurz = autoGrow(txt('kurz', h('textarea', { rows: 1, class: 'kurz', placeholder: 'Steht auf der Kachel in der Woche', value: l.kurz || '' })));
+  const notizen = autoGrow(txt('notizen', h('textarea', { rows: 4, class: 'notes', placeholder: 'Ausführliche Notizen: Differenzierung, Ideen … (nur hier, nicht auf der Kachel)', value: l.notizen || '' })));
   const material = txt('material', h('input', { placeholder: 'z. B. Laptopwagen 2, AB Passwörter', value: l.material || '' }));
   const hue = txt('hue', h('input', { placeholder: 'Hausübung', value: l.hue || '' }));
 
-  const planning = h('section', { class: 'plan stack gap18' },
-    hint,
-    h('div', { class: 'stack gap6' }, h('h2', { class: 'label' }, 'Ziel'), ziel),
-    h('div', { class: 'stack gap8' }, h('h2', { class: 'label' }, 'Ablauf'), ablaufWrap),
-    h('div', { class: 'stack gap8' }, h('h2', { class: 'label' }, 'Notizen'), notizen),
-    h('div', { class: 'stack gap8 todo-box' }, h('div', { class: 'row gap8 baseline' }, h('h2', { class: 'label' }, 'To-dos'), h('span', { class: 'muted small' }, 'erscheinen auch in der Wochenübersicht')), todoWrap),
-    slot.klass ? lessonSusSection(slot) : null,
-    h('div', { class: 'row gap16 wrap two' },
-      h('div', { class: 'stack gap6 grow' }, h('h2', { class: 'label' }, 'Material'), material),
-      h('div', { class: 'stack gap6 grow' }, h('h2', { class: 'label' }, 'Hausübung'), hue)),
-  );
+  // Stunde vorbei (oder Notiz schon da)? Dann „Nach der Stunde“ oben, sonst unten
+  const endT = slotTime(doc, periods[periods.length - 1])?.end || '23:59';
+  const nowD = new Date();
+  const nowStr = `${ymd(nowD)} ${String(nowD.getHours()).padStart(2, '0')}:${String(nowD.getMinutes()).padStart(2, '0')}`;
+  const past = `${slot.date} ${endT}` <= nowStr || Boolean(l.nachher);
+  const after = afterSection(doc, write, lesson, past);
+  // ── Bausteine (anpassbar: Spalte, Reihenfolge, einklappen, ausblenden) ──
+  const ablaufFilled = (l.ablauf || []).some((r) => r.zeit || r.phase || r.inhalt || r.material);
+  const blocks = {
+    kurz: { body: () => kurz, filled: Boolean(l.kurz) },
+    ziel: { body: () => ziel, filled: Boolean(l.ziel) },
+    notizen: { body: () => notizen, filled: Boolean(l.notizen) },
+    ablauf: { body: () => ablaufWrap, filled: ablaufFilled },
+    todos: { body: () => todoWrap, filled: (l.todos || []).length > 0 },
+    sus: slot.klass ? { body: () => lessonSusSection(slot), filled: notesOfLesson(key).length > 0 } : null,
+    material: { body: () => material, filled: Boolean(l.material) },
+    hue: { body: () => hue, filled: Boolean(l.hue) },
+    after: { body: () => after, filled: Boolean(l.nachher || Object.values(l.refl?.values || {}).some(Boolean)), cls: 'after-box' },
+    links: { body: () => linksCard(slot, write, lesson, rerender), filled: (l.links || []).length + (l.files || []).length > 0 },
+  };
+  const lay = getLayout();
+  const shell = (id) => {
+    const b = blocks[id];
+    if (!b || !blockAvailable(id)) return null;
+    const info = BLOCKS[id];
+    const grip = h('span', { class: 'grip lgrip', title: 'Ziehen zum Verschieben', 'aria-hidden': 'true' }, '⠿');
+    grip.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+    const title = [grip, h('h2', { class: 'label' }, info.label), info.hint ? h('span', { class: 'muted small' }, info.hint) : null];
+    const cls = `lblock b-${id}${b.cls ? ' ' + b.cls : ''}`;
+    const mode = foldOf(lay, id);
+    let el;
+    if (mode === 'offen') el = h('section', { class: cls, 'data-drop': `blk:${id}` }, h('div', { class: 'lblock-head' }, ...title), b.body());
+    else {
+      const mk = `${key}:${id}`;
+      const open = openMem.has(mk) ? openMem.get(mk) : mode === 'auf' || (mode === 'auto' && b.filled);
+      el = h('details', { class: cls + ' fold', open, 'data-drop': `blk:${id}` }, h('summary', { class: 'lblock-head' }, ...title), b.body());
+      el.addEventListener('toggle', () => openMem.set(mk, el.open));
+    }
+    // Baustein am ⠿ ziehen: vor einen anderen Baustein oder ans Ende einer Spalte
+    makeDraggable(grip, el, (target) => {
+      const t = target.dataset.drop || '';
+      if (t.startsWith('blk:')) {
+        const before = t.slice(4);
+        if (before === id) return;
+        saveLayout(moveBlock(lay, id, lay.main.includes(before) ? 'main' : 'side', before));
+      } else if (t.startsWith('col:')) saveLayout(moveBlock(lay, id, t.slice(4)));
+      else return;
+      rerender();
+    });
+    return el;
+  };
 
-  const side = h('div', { class: 'lesson-side stack gap16' }, linksCard(slot, write, lesson, rerender), reflectionCard(doc, write, lesson));
+  const planning = h('section', { class: 'plan stack gap18', 'data-drop': 'col:main' }, hint, ...lay.main.map(shell));
+  const sideBlocks = lay.side.map(shell).filter(Boolean);
+  const side = h('div', { class: 'lesson-side stack gap16' + (sideBlocks.length ? '' : ' empty'), 'data-drop': 'col:side' },
+    ...sideBlocks, sideBlocks.length ? null : h('div', { class: 'side-drop' }, 'hierher ziehen'));
 
-  root.replaceChildren(h('section', { class: 'page lesson' }, head, actions, h('div', { class: 'lesson-cols' }, planning, side)));
+  const page = h('section', { class: 'page lesson' }, head, actions, h('div', { class: 'lesson-cols' }, planning, side));
+  // Datei irgendwo auf die Seite ziehen = an diese Stunde hängen
+  fileDropZone(page, async (files) => { if (await attachFiles(slot, files, (t) => t && toast(t))) { toast('Angehängt'); rerender(); } });
+  root.replaceChildren(page);
 }
 
 // ── Links & Anhänge ─────────────────────────────────────────
@@ -210,34 +262,23 @@ function linksCard(slot, write, lesson, rerender) {
     }, '×')));
 
   const status = h('span', { class: 'muted small', role: 'status' });
+  const upload = async (list) => { if (await attachFiles(slot, list, (t) => (status.textContent = t))) rerender(); };
   const fileInput = h('input', {
-    type: 'file', multiple: true, class: 'sr', id: 'att-file', onchange: async (e) => {
-      const list = [...e.target.files];
-      e.target.value = '';
-      for (const file of list) {
-        if (file.size > MAX_SIZE) { alert(`„${file.name}“ ist größer als 100 MB.`); continue; }
-        try {
-          status.textContent = `„${file.name}“ wird hochgeladen …`;
-          const att = await uploadFile(slot.key, file, (p) => (status.textContent = `„${file.name}“ wird hochgeladen … ${Math.round(p * 100)} %`));
-          write({ files: [...(lesson().files || []), att] });
-        } catch (err) { alert(`„${file.name}“: ${err.message}`); }
-      }
-      status.textContent = '';
-      rerender();
-    },
+    type: 'file', multiple: true, class: 'sr', id: 'att-file', onchange: (e) => { const list = [...e.target.files]; e.target.value = ''; upload(list); },
   });
   const demo = store.mode === 'demo';
+  const drop = fileDropZone(h('div', { class: 'file-drop' },
+    h('span', null, 'Dateien hierher ziehen'), h('span', { class: 'muted small' }, 'oder'),
+    h('label', { class: 'btn ghost small', for: 'att-file' }, 'Datei auswählen'), fileInput, status), upload);
 
-  return h('section', { class: 'panel stack gap10' },
-    h('h2', null, 'Links & Anhänge'),
+  return h('div', { class: 'stack gap10' },
     linkRows.length ? h('div', { class: 'stack gap4' }, linkRows) : null,
     addLink,
     h('button', { class: 'link-btn', onclick: () => openLessonPicker(slot, (x) => setLinks([...links, x])) }, '+ Andere Stunde verlinken'),
     h('div', { class: 'divider' }),
     fileRows.length ? h('div', { class: 'stack gap4' }, fileRows) : null,
-    demo
-      ? h('p', { class: 'muted small' }, 'Dateien anhängen geht nach der Anmeldung – sie werden in deinem OneDrive gespeichert.')
-      : h('div', { class: 'row gap8 wrap' }, h('label', { class: 'btn ghost small', for: 'att-file' }, 'Datei anhängen'), fileInput, status),
+    drop,
+    demo ? h('p', { class: 'muted small' }, 'Dateien anhängen geht nach der Anmeldung – sie werden in deinem OneDrive gespeichert.') : null,
     h('p', { class: 'muted small' }, 'OneNote: In OneNote rechts auf die Seite klicken → „Link zur Seite kopieren“ und hier einfügen.'),
   );
 }
@@ -386,10 +427,10 @@ function openMoveDialog(entry, wk) {
   );
 }
 
-// ── Reflexion (kurz, eingeklappt) ───────────────────────────
+// ── Nach der Stunde: Notizen (gehen in die nächste Stunde dieser Klasse) + kurze Auswahl ──
 
-function reflectionCard(doc, write, lesson) {
-  const refl = () => lesson().refl || { values: {}, gut: '', aendern: '' };
+function afterSection(doc, write, lesson, past) {
+  const refl = () => lesson().refl || { values: {} };
   const writeRefl = (patch) => write({ refl: { ...refl(), ...patch } });
   const fieldsWrap = h('div', { class: 'refl-grid' });
   const renderFields = () => {
@@ -409,17 +450,14 @@ function reflectionCard(doc, write, lesson) {
     }));
   };
   renderFields();
-  const r = refl();
-  const gut = autoGrow(h('textarea', { rows: 2, class: 'good', placeholder: 'Was hat gut funktioniert?', value: r.gut || '', oninput: debounce((e) => writeRefl({ gut: e.target.value }), 400) }));
-  const aendern = autoGrow(h('textarea', { rows: 2, class: 'change', placeholder: 'Was machst du nächstes Mal anders? (erscheint bei der nächsten Stunde dieser Klasse)', value: r.aendern || '', oninput: debounce((e) => writeRefl({ aendern: e.target.value }), 400) }));
-  const filled = Boolean(r.gut || r.aendern || Object.values(r.values || {}).some(Boolean));
-
-  return h('details', { class: 'refl-card', open: filled },
-    h('summary', null, h('b', null, 'Reflexion'), h('span', { class: 'muted small' }, filled ? 'ausgefüllt' : 'nach der Stunde · aufklappen')),
-    h('div', { class: 'stack gap12 refl-body' },
-      fieldsWrap,
-      h('div', { class: 'stack gap6' }, h('label', { class: 'refl-h good' }, 'Was war gut'), gut),
-      h('div', { class: 'stack gap6' }, h('label', { class: 'refl-h change' }, 'Für nächstes Mal'), aendern),
-      h('a', { class: 'link-btn', href: '#/einstellungen#reflexion' }, 'Felder anpassen')),
-  );
+  const w = debounce((v) => write({ nachher: v }), 400);
+  const ta = autoGrow(h('textarea', {
+    rows: 3, class: 'after-notes', value: lesson().nachher || '', 'aria-label': 'Notizen nach der Stunde',
+    placeholder: 'Wie lief es? Wo seid ihr stehen geblieben? Was fehlt noch? – erscheint bei der nächsten Stunde dieser Klasse',
+    oninput: (e) => w(e.target.value), onchange: (e) => { w.cancel(); write({ nachher: e.target.value }); },
+  }));
+  return h('div', { class: 'stack gap10' + (past ? ' past' : '') },
+    ta,
+    fieldsWrap,
+    h('a', { class: 'link-btn', href: '#/einstellungen#reflexion' }, 'Auswahlfelder anpassen'));
 }

@@ -6,6 +6,7 @@ import { parseYmd, fmtDM, weekday, DAYS } from '../dates.js';
 import { studentsOf, allStudents, shortName, fullName, findMentions, splitMentions, notesOfLesson, addMitarbeit, byName } from '../students.js';
 import { subjectLabel, klassLabel } from './common.js';
 import { dialog } from './dialogs.js';
+import { feature } from './layout.js';
 
 export const cats = () => store.doc.settings.noteCats;
 export const catOf = (id) => cats().find((c) => c.id === id);
@@ -141,9 +142,9 @@ export function lessonSusSection(slot) {
     const ma = Object.values(store.doc.mitarbeit).filter((m) => !m.deleted && m.lessonKey === slot.key);
     const plus = ma.reduce((a, m) => a + (m.plus || 0), 0), minus = ma.reduce((a, m) => a + (m.minus || 0), 0);
     setKids(wrap, 
-      h('div', { class: 'row gap8 baseline wrap' },
-        h('h2', { class: 'label' }, 'SuS-Notizen'), h('span', { class: 'muted small grow' }, 'landen automatisch beim Kind'),
-        h('button', { class: 'btn ghost small', onclick: () => openMitarbeit(slot, draw) }, `Mitarbeit ＋/－${plus || minus ? ` · ${plus} ＋ ${minus} －` : ''}`)),
+      h('div', { class: 'row gap8 end wrap' },
+        slot.klass ? h('a', { class: 'btn ghost small', href: `#/klassen/${slot.klass}/raster/${slot.key}` }, '▦ Raster öffnen') : null,
+        feature('mitarbeit') ? h('button', { class: 'btn ghost small', onclick: () => openMitarbeit(slot, draw) }, `Mitarbeit ＋/－${plus || minus ? ` · ${plus} ＋ ${minus} －` : ''}`) : null),
       ...notes.map((n) => noteItem(n, { onChange: draw })),
       noteComposer({ classId: slot.klass, lessonKey: slot.key, date: slot.date, onSaved: draw }),
       !studentsOf(slot.klass).length && !allStudents().length
