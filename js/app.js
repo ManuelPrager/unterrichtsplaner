@@ -11,6 +11,11 @@ import { renderTemplate } from './views/template.js';
 import { renderSettings } from './views/settings.js';
 import { renderToday } from './views/today.js';
 import { renderJahresplan, maybeYearEnd } from './views/jahresplan.js';
+import { renderIdeas } from './views/ideas.js';
+import { dayTiles, slotTime } from './store.js';
+import { ymd } from './dates.js';
+import { isSchoolDay } from './ferien.js';
+import { toast } from './util.js';
 
 const app = document.getElementById('app');
 let main;
@@ -93,6 +98,7 @@ const NAV = [
   ['heute', 'Heute', 'M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'],
   ['woche', 'Woche', 'M3 5h18v15H3zM3 10h18M8 3v4M16 3v4'],
   ['jahresplan', 'Jahresplan', 'M4 19V5M4 19h16M8 15l3-4 3 2 5-6M17 7h2v2'],
+  ['ideen', 'Ideen', 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z'],
   ['vorlage', 'Vorlage A/B', 'M4 4h16v16H4zM4 9h16M4 14h16M9 4v16M14 4v16'],
   ['einstellungen', 'Einstellungen', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
 ];
@@ -124,6 +130,7 @@ function renderShell(mode) {
         h('a', { class: 'brand', href: '#/woche' }, h('span', { class: 'logo sm', 'aria-hidden': 'true' }), 'Mein Planer'),
         nav,
         h('div', { class: 'grow' }),
+        h('button', { class: 'btn small now-btn', title: 'Direkt in die aktuelle (oder nächste) Stunde', onclick: goNow }, '▶ Jetzt'),
         syncPill,
         mode === 'shared' ? h('span', { class: 'badge' }, 'Schul-PC') : null,
         mode === 'shared' ? h('button', { class: 'btn ghost small', onclick: async () => { await syncNow(); await logout(); } }, 'Abmelden') : null,
@@ -133,6 +140,26 @@ function renderShell(mode) {
     ),
   );
   if (currentAccount()) document.title = 'Mein Planer';
+}
+
+// „▶ Jetzt“: aktuelle Stunde, sonst die nächste heute, sonst die letzte heute
+export function nowTarget(d = new Date()) {
+  const date = ymd(d);
+  if (!isSchoolDay(date)) return null;
+  const pad = (n) => String(n).padStart(2, '0');
+  const hhmm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const doc = store.doc;
+  const tiles = dayTiles(doc, date).filter((t) => !t.slot.lesson?.entfaellt).map((t) => ({
+    t, start: slotTime(doc, t.periods[0])?.start || '', end: slotTime(doc, t.periods[t.periods.length - 1])?.end || '',
+  }));
+  const hit = tiles.find((x) => x.start <= hhmm && hhmm < x.end) || tiles.find((x) => x.start > hhmm) || tiles.at(-1);
+  return hit ? `#/stunde/${date}/${hit.t.periods[0]}` : null;
+}
+
+function goNow() {
+  const target = nowTarget();
+  if (target) location.hash = target;
+  else { toast('Heute keine Stunden'); location.hash = '#/heute'; }
 }
 
 function route() {
@@ -149,6 +176,7 @@ function route() {
     case 'einstellungen': renderSettings(main); break;
     case 'heute': renderToday(main); break;
     case 'jahresplan': renderJahresplan(main, a, b, c); break;
+    case 'ideen': renderIdeas(main); break;
     case 'woche':
       if (a && /^\d{4}-W\d{2}$/.test(a)) { renderWeek(main, a); break; }
     // fallthrough

@@ -568,8 +568,13 @@ function demoDoc() {
   // Hinweis aus der Vorwoche
   const prev = addDays(mon, -7 + 4);
   d.lessons[`${ymd(prev)}_4`] = { subject: 'dg', klass: '2b', thema: 'Urheberrecht', refl: { values: { zeit: 'zu knapp' } }, nachher: 'Mehr Zeit zum Ausprobieren am Laptop einplanen. Lizenzen (CC) noch nicht besprochen.', updatedAt: t };
-  for (const [id, text, subject, klass] of [['i1', 'Passwort-Escape-Room mit 3 Rätseln', 'dg', ''], ['i2', 'Kahoot zu Fake News als Abschluss', 'dg', '2a'], ['i3', 'Micro:bit Würfel programmieren', 'inf', '2b'], ['i4', 'Lehrausgang Druckerei?', '', '']]) {
-    d.ideas[id] = { id, text, subject, klass, updatedAt: t };
+  for (const [id, text, subject, klass, details, extra] of [
+    ['i1', 'Passwort-Escape-Room', 'dg', '', 'Drei Rätsel in Gruppen:\n1. Passwort-Stärke schätzen\n2. Satz-Methode\n3. Phishing-Mail finden\nMaterial: Umschläge mit Hinweisen', { star: true }],
+    ['i2', 'Kahoot zu Fake News', 'dg', '2a', 'Als Abschluss der Einheit, 10 Fragen', {}],
+    ['i3', 'Micro:bit Würfel programmieren', 'inf', '2b', 'Schütteln → Zufallszahl 1–6 anzeigen', {}],
+    ['i4', 'Blitzlicht mit Daumen', '', '', 'Daumen hoch/mitte/runter zum Stundenende – 2 Minuten', { reuse: true }],
+    ['i5', 'Lehrausgang Druckerei?', '', '', '', {}]]) {
+    d.ideas[id] = { id, text, subject, klass, details, ...extra, updatedAt: t };
   }
   // Jahresplan (erfunden): 1a DG + INF, ab Schulbeginn
   const DG = ['Kennenlernen, Regeln im EDV-Saal', 'Anmelden: Schulkonto & Passwort', 'Tastatur und Maus [flex. Schreibtrainer-Slot]', 'Ordner & Dateien anlegen', 'Ordner & Dateien: Übung [Check 1]', 'E-Mail schreiben',
