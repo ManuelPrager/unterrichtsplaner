@@ -1,6 +1,6 @@
 // Service Worker: speichert NUR den App-Code für den Offline-Start.
 // Daten (OneDrive, Anmeldung) werden hier nie zwischengespeichert.
-const CACHE = 'planer-v11';
+const CACHE = 'planer-v12';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './vendor/msal-browser.min.js',
@@ -9,6 +9,7 @@ const FILES = [
   './js/views/ideas.js', './js/ferien.js', './js/views/countdown.js', './js/views/layout.js', './js/views/jahresplan.js', './js/views/planblock.js', './js/jahresplan.js', './js/planimport.js',
   './js/onenote.js',
   './js/views/onenote.js',
+  './js/views/adopt.js',
   './js/views/common.js', './js/views/week.js', './js/views/lesson.js', './js/views/template.js', './js/views/settings.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];

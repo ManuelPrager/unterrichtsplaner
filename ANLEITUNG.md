@@ -119,6 +119,15 @@ Im Update-ZIP ist `js/config.js` absichtlich **nicht** enthalten – du kannst a
 - Links (Web, OneNote, andere Stunden) und Dateianhänge (landen in deinem OneDrive unter Apps → Anhänge)
 - Reflexion kurz und eingeklappt; „Für nächstes Mal“ erscheint bei der nächsten Stunde dieser Klasse
 
+### Version 2.8 – Ideen, „▶ Jetzt“, Übernehmen ohne Überschreiben
+
+- **💡 Ideen** (eigener Menüpunkt): Überschrift + aufklappbare Details, Fach/Klasse optional, ⭐ Favoriten oben, ♻ „immer wieder verwendbar“ (z. B. Spiele, Methoden), Suche und Filter (offen / eingeplant / umgesetzt). Neben der Woche stehen nur noch Favoriten und die neuesten.
+- **In der Stunde**: Baustein „Ideen“ rechts – zeigt passende Ideen für diese Klasse und „Idee für 2a notieren … (Enter)“.
+- **Übernehmen fragt immer „Wohin?“**: als Thema, an die Kurznotiz, an die Notizen oder als Ablauf-Zeile. Hat die Stunde schon ein Thema, ist „Kurznotiz“ vorausgewählt – ersetzt wird nur, wenn du es ausdrücklich wählst. Gilt für Ideen und den Themenpool (Kreativgruppe: „📅 Einplanen …“).
+- **▶ Jetzt** (oben): direkt in die laufende Stunde – sonst die nächste von heute.
+- **📓 OneNote**: In jeder Stunde gibt es den Knopf „📓 OneNote 2a verknüpfen“. Einmal den Link zum OneNote-Abschnitt der Klasse einfügen – danach öffnet der Knopf OneNote direkt dort.
+- Am iPhone ist „Vorlage A/B“ aus der unteren Leiste gewandert (Platz für „Ideen“) – erreichbar unter Einstellungen → „Stundenplan (Vorlage A/B)“.
+
 ### Version 2.7 – ohne SuS-Daten
 
 Die App speichert **keine Daten zu Schüler:innen** mehr (kein Menüpunkt „Klassen“, keine SuS-Notizen, Mitarbeit, Leistungen, Noten, Frühwarnungen).
