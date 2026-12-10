@@ -8,6 +8,7 @@ import { lessonSusSection } from './susnotes.js';
 import { notesOfLesson } from '../students.js';
 import { makeDraggable } from '../drag.js';
 import { BLOCKS, getLayout, saveLayout, foldOf, moveBlock, blockAvailable } from './layout.js';
+import { lessonPlanSection } from './planblock.js';
 
 const openMem = new Map();      // auf-/zugeklappte Bausteine (bis zum Neuladen)
 
@@ -163,7 +164,9 @@ export function renderLesson(root, date, period) {
   const after = afterSection(doc, write, lesson, past);
   // ── Bausteine (anpassbar: Spalte, Reihenfolge, einklappen, ausblenden) ──
   const ablaufFilled = (l.ablauf || []).some((r) => r.zeit || r.phase || r.inhalt || r.material);
+  const planSec = lessonPlanSection(slot, rerender);
   const blocks = {
+    plan: planSec ? { body: () => planSec, filled: true, cls: 'plan-box' } : null,
     kurz: { body: () => kurz, filled: Boolean(l.kurz) },
     ziel: { body: () => ziel, filled: Boolean(l.ziel) },
     notizen: { body: () => notizen, filled: Boolean(l.notizen) },

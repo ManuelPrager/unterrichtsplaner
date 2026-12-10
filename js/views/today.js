@@ -1,4 +1,5 @@
 import { h, debounce, autoGrow, setKids } from '../util.js';
+import { focusPlanLine } from './planblock.js';
 import { store, dayTiles, dayDuties, timeslots, slotTime, isReflected, previousHint, setTodo } from '../store.js';
 import { weekKey, weekday, ymd, addDays, DAYS_LONG, fmtDM, weekNo } from '../dates.js';
 import { lessonTile, subjectLabel, klassLabel, periodText, subjectStyle, klassChip } from './common.js';
@@ -166,6 +167,7 @@ function focusCard(root, item, { doc, hhmm, prev, next }) {
       h('span', { class: 'muted small grow' }, [periodText(e.periods), `${item.start}–${item.end}`, slot.raum].filter(Boolean).join(' · ')),
       h('a', { class: 'link-btn small', href: `#/stunde/${slot.date}/${slot.period}` }, 'Details ↗')),
     h('h2', { class: 'fx-title' }, l.entfaellt ? 'Stunde entfällt' : l.thema || 'Noch kein Thema'),
+    l.entfaellt ? null : focusPlanLine(slot),
     hint && !l.entfaellt ? h('a', { class: 'fx-prev', href: `#/stunde/${hint.key.split('_')[0]}/${hint.key.split('_')[1]}` }, h('b', null, '↩ Letztes Mal: '), hint.text) : null,
     txt('Kurznotiz', l.kurz), txt('Ziel', l.ziel),
     ablauf.length ? h('details', { class: 'fx-fold' }, h('summary', null, h('b', null, 'Ablauf'), ` · ${ablauf.length} Phase${ablauf.length > 1 ? 'n' : ''}${mins ? ` · ${mins} min` : ''}`),

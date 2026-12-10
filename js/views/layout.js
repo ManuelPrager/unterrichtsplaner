@@ -5,6 +5,7 @@ import { h } from '../util.js';
 import { store } from '../store.js';
 
 export const BLOCKS = {
+  plan: { label: 'Jahresplan', hint: 'Thema laut Plan' },
   kurz: { label: 'Kurznotiz', hint: 'Vorschau auf der Kachel' },
   ziel: { label: 'Ziel', hint: '' },
   notizen: { label: 'Notizen', hint: 'nur hier, nicht auf der Kachel' },
@@ -26,7 +27,7 @@ export const FOLD = [
 
 export const DEFAULT_LAYOUT = {
   main: ['kurz', 'ziel', 'notizen', 'ablauf', 'todos', 'sus', 'material', 'hue'],
-  side: ['after', 'links'],
+  side: ['plan', 'after', 'links'],
   hidden: [],
   fold: { ablauf: 'auto' },
 };
@@ -37,7 +38,11 @@ export function getLayout(doc = store.doc) {
   const seen = new Set();
   const clean = (list) => (Array.isArray(list) ? list : []).filter((id) => BLOCKS[id] && !seen.has(id) && seen.add(id));
   const out = { main: clean(raw.main), side: clean(raw.side), hidden: [], fold: { ...DEFAULT_LAYOUT.fold } };
-  for (const id of Object.keys(BLOCKS)) if (!seen.has(id)) (DEFAULT_LAYOUT.side.includes(id) ? out.side : out.main).push(id);
+  for (const id of Object.keys(BLOCKS)) {
+    if (seen.has(id)) continue;
+    if (id === 'plan') out.side.unshift(id); // neu: oben rechts
+    else (DEFAULT_LAYOUT.side.includes(id) ? out.side : out.main).push(id);
+  }
   return out;
 }
 

@@ -1,4 +1,5 @@
 import { h, debounce, CLASS_COLORS, toast } from '../util.js';
+import { tilePlanHint } from './planblock.js';
 import { attachFiles, fileDropZone } from '../files.js';
 import { feature } from './layout.js';
 import { store, hasContent, slotTime, stufeOf, previousHint } from '../store.js';
@@ -122,6 +123,7 @@ export function lessonTile(entry, { today = false, mobile = false } = {}) {
       onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
     })));
   }
+  if (opt.thema) { const ph = tilePlanHint(slot, l); if (ph) tile.appendChild(ph); }
   if (opt.notizen) {
     const rows = Math.max(1, Math.min(8, Number(opt.zeilen) || 3)) + (double ? 1 : 0);
     tile.appendChild(field('kurz', h('textarea', {
