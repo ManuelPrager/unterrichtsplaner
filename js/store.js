@@ -32,7 +32,7 @@ export const DEFAULT_TIMESLOTS = [
 ];
 
 // Was in den Kacheln der Wochenansicht sichtbar ist
-export const DEFAULT_TILE = { thema: true, notizen: true, zeilen: 3, raum: true, material: false, symbole: true, klassFarbe: true };
+export const DEFAULT_TILE = { thema: true, notizen: true, zeilen: 3, raum: true, material: false, symbole: true, klassFarbe: true, letzteZeilen: 2, letzteBis: 'fertig' };
 
 // Arten von SuS-Notizen (in den Einstellungen erweiterbar)
 export const DEFAULT_NOTE_CATS = [
@@ -42,26 +42,31 @@ export const DEFAULT_NOTE_CATS = [
   { id: 'eltern', label: 'Elternkontakt', color: '#6E4DC9' },
 ];
 
+// SuS-Einstellungen: „lange nichts erfasst“ ab X Wochen, Fristen für Frühwarnungen je Semester
+export const DEFAULT_SUS = { fairWeeks: 3, fwFrist1: '', fwFrist2: '' };
+
 // students:    { id, vorname, nachname, klass, inactive }
 // notes:       SuS-Notizen { id, text, students: [ids], cat, tone: '+' | '-' | '', lessonKey, date }
 // ideas:       { id, text, subject, klass, usedIn, usedAt }
 // mitarbeit:   Schlüssel "stunde|schüler" → { plus, minus, student, lessonKey, subject, date }
 // assessments: Leistungsfeststellungen { id, klass, subject, title, date, kind, mode: 'note' | 'punkte', max, results: { schülerId: Wert } }
-const MAPS = ['subjects', 'classes', 'weeks', 'lessons', 'events', 'students', 'notes', 'ideas', 'mitarbeit', 'assessments'];
+// talks:       Frühwarnung / Gespräch { id, student, kind: 'fw' | 'talk', date, subject, reason, informed, offer, with, topic, agreed, followUp, followText, followDone }
+// grades:      Schlüssel "klasse|fach|zeitraum|schüler" → { note, ma } (eigene Note, händische Mitarbeitsnote)
+const MAPS = ['subjects', 'classes', 'weeks', 'lessons', 'events', 'students', 'notes', 'ideas', 'mitarbeit', 'assessments', 'memos', 'talks', 'grades'];
 const BLOCKS = ['settings', 'template'];
 
 export function emptyDoc() {
   // updatedAt: 0 → ein leerer Stand verliert immer gegen echte Daten
   return {
-    schema: 2,
-    settings: { reflection: DEFAULT_REFLECTION, timeslots: DEFAULT_TIMESLOTS, tile: DEFAULT_TILE, noteCats: DEFAULT_NOTE_CATS, updatedAt: 0 },
+    schema: 3,
+    settings: { reflection: DEFAULT_REFLECTION, timeslots: DEFAULT_TIMESLOTS, tile: DEFAULT_TILE, noteCats: DEFAULT_NOTE_CATS, sus: DEFAULT_SUS, grading: {}, updatedAt: 0 },
     subjects: {},
     classes: {},
     template: { A: {}, B: {}, updatedAt: 0 },
     weeks: {},
     lessons: {},
     events: {}, // Termine: { id, date, time, title, ort, kind: 't' | 's' | 'a' }
-    students: {}, notes: {}, ideas: {}, mitarbeit: {}, assessments: {},
+    students: {}, notes: {}, ideas: {}, mitarbeit: {}, assessments: {}, memos: {}, talks: {}, grades: {},
   };
 }
 
@@ -70,7 +75,7 @@ const newer = (a, b) => ((b?.updatedAt || 0) > (a?.updatedAt || 0) ? b : a);
 export function merge(a, b) {
   if (!b) return a;
   if (!a) return b;
-  const out = { schema: 2 };
+  const out = { schema: Math.max(a.schema || 2, b.schema || 2) };
   for (const k of BLOCKS) out[k] = structuredClone(newer(a[k], b[k]) || emptyDoc()[k]);
   for (const k of MAPS) {
     const am = a[k] || {}, bm = b[k] || {};
@@ -84,20 +89,32 @@ export function merge(a, b) {
 
 export function normalize(doc) {
   const base = emptyDoc();
-  const d = { ...base, ...(doc || {}), schema: 2 };
+  const d = { ...base, ...(doc || {}), schema: 3 };
   for (const k of MAPS) d[k] = d[k] || {};
+  // Schema 3: Kachel hat eine eigene Kurznotiz (kurz) – bisherige Kachel-Notizen dorthin verschieben
+  if ((doc?.schema || 1) < 3) {
+    for (const [k, l] of Object.entries(d.lessons)) {
+      if (l && l.kurz === undefined && l.notizen) d.lessons[k] = { ...l, kurz: l.notizen, notizen: '' };
+    }
+  }
+  // Notizen nach der Stunde: früher zwei Felder (gut / für nächstes Mal) → ein Feld
+  for (const [k, l] of Object.entries(d.lessons)) {
+    if (l && l.nachher === undefined && (l.refl?.gut || l.refl?.aendern)) d.lessons[k] = { ...l, nachher: [l.refl.gut, l.refl.aendern].filter(Boolean).join('\n') };
+  }
   d.settings = { ...base.settings, ...(d.settings || {}) };
   if (!Array.isArray(d.settings.reflection)) d.settings.reflection = DEFAULT_REFLECTION;
   if (!Array.isArray(d.settings.timeslots) || !d.settings.timeslots.length) d.settings.timeslots = DEFAULT_TIMESLOTS;
   d.settings.tile = { ...DEFAULT_TILE, ...(d.settings.tile || {}) };
   if (!Array.isArray(d.settings.noteCats) || !d.settings.noteCats.length) d.settings.noteCats = DEFAULT_NOTE_CATS;
+  d.settings.sus = { ...DEFAULT_SUS, ...(d.settings.sus || {}) };
+  if (!d.settings.grading || typeof d.settings.grading !== 'object') d.settings.grading = {};
   d.template = { A: {}, B: {}, updatedAt: 0, ...(d.template || {}) };
   return d;
 }
 
 // ── Store ───────────────────────────────────────────────────
 
-const KEYS = { own: 'planer.data', demo: 'planer.demo4' };
+const KEYS = { own: 'planer.data', demo: 'planer.demo8' };
 
 class Store {
   constructor() {
@@ -117,7 +134,7 @@ class Store {
       } catch (e) { console.warn('Lokale Daten unlesbar', e); }
     }
     if (mode === 'demo') {
-      for (const k of ['planer.demo', 'planer.demo2', 'planer.demo3']) localStorage.removeItem(k); // alte Demos
+      for (const k of ['planer.demo', 'planer.demo2', 'planer.demo3', 'planer.demo4', 'planer.demo5', 'planer.demo6', 'planer.demo7']) localStorage.removeItem(k); // alte Demos
       if (!localStorage.getItem(KEYS.demo)) { this.doc = demoDoc(); this.persist(); }
     }
   }
@@ -128,7 +145,7 @@ class Store {
   }
 
   clearLocal() {
-    for (const k of [...Object.values(KEYS), 'planer.demo', 'planer.demo2', 'planer.demo3', 'planer.meta']) localStorage.removeItem(k);
+    for (const k of [...Object.values(KEYS), 'planer.demo', 'planer.demo2', 'planer.demo3', 'planer.demo4', 'planer.demo5', 'planer.meta']) localStorage.removeItem(k);
   }
 
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -253,13 +270,14 @@ export function stufeOf(name) {
 
 export function hasContent(l) {
   if (!l) return false;
-  return Boolean(l.thema || l.ziel || l.notizen || l.hue || l.material || (l.links || []).length || (l.files || []).length || (l.todos || []).length
+  return Boolean(l.thema || l.kurz || l.ziel || l.notizen || l.hue || l.material || (l.links || []).length || (l.files || []).length || (l.todos || []).length
     || (l.ablauf || []).some((r) => r.inhalt || r.phase || r.material));
 }
 
 export function isReflected(l) {
-  if (!l?.refl) return false;
-  const r = l.refl;
+  if (!l) return false;
+  if (l.nachher) return true;
+  const r = l.refl || {};
   return Boolean(r.gut || r.aendern || Object.values(r.values || {}).some((v) => v));
 }
 
@@ -362,15 +380,23 @@ export function knownRooms(doc) {
   return [...set].sort((a, b) => a.localeCompare(b, 'de'));
 }
 
-// Letzte frühere Stunde derselben Klasse im selben Fach mit „Für nächstes Mal“
+// Notizen der unmittelbar vorigen Stunde derselben Klasse im selben Fach (laut Stundenplan)
 export function previousHint(doc, slot) {
-  let best = null;
-  for (const [key, l] of Object.entries(doc.lessons)) {
-    if (l.deleted || !l.refl?.aendern || key >= slot.key) continue;
-    if (l.subject !== slot.subject || l.klass !== slot.klass) continue;
-    if (!best || key > best.key) best = { key, text: l.refl.aendern, thema: l.thema };
+  if (!slot.klass || !slot.subject) return null;
+  const start = parseYmd(slot.date);
+  for (let i = 0; i <= 49; i++) {
+    const date = ymd(addDays(start, -i));
+    const wd = addDays(start, -i).getDay();
+    if (wd === 0 || wd === 6) continue;
+    const entries = dayTiles(doc, date).filter((e) => e.slot.subject === slot.subject && e.slot.klass === slot.klass
+      && !e.slot.lesson?.entfaellt && (i > 0 || Math.max(...e.periods) < slot.period)).reverse();
+    if (!entries.length) continue;
+    const prev = entries[0].slot;
+    const l = doc.lessons[prev.key];
+    const text = l?.nachher || l?.refl?.aendern;
+    return text ? { key: prev.key, text, thema: l.thema } : null;
   }
-  return best;
+  return null;
 }
 
 // ── Termine & To-dos ────────────────────────────────────────
@@ -380,17 +406,14 @@ export function eventsOn(doc, date) {
     .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 }
 
-// To-dos aller Stunden einer Woche (erledigte noch 7 Tage sichtbar)
-export function weekTodos(doc, wk) {
-  const mon = ymd(mondayOf(wk));
-  const sun = ymd(addDays(mondayOf(wk), 6));
+// Alle offenen To-dos (bleiben, bis sie abgehakt sind); heute abgehakte noch durchgestrichen sichtbar
+export function openTodoList(doc) {
+  const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
   const out = [];
   for (const [key, l] of Object.entries(doc.lessons)) {
-    if (l.deleted || l.hidden || !(l.todos || []).length) continue;
-    const date = key.split('_')[0];
-    if (date < mon || date > sun) continue;
+    if (!l || l.deleted || !(l.todos || []).length) continue;
     for (const t of l.todos) {
-      if (t.done && t.doneAt && now() - t.doneAt > 7 * 864e5) continue;
+      if (t.done && !(t.doneAt && t.doneAt >= startOfDay.getTime())) continue;
       out.push({ key, lesson: l, todo: t });
     }
   }
@@ -406,7 +429,7 @@ export function setTodo(key, todoId, patch) {
 
 // Planung als Kopie in eine andere Stunde übernehmen
 export const COPY_FIELDS = [
-  ['thema', 'Thema & Schwerpunkt'], ['ziel', 'Ziel'], ['ablauf', 'Ablauf'], ['notizen', 'Notizen'],
+  ['thema', 'Thema & Schwerpunkt'], ['kurz', 'Kurznotiz'], ['ziel', 'Ziel'], ['ablauf', 'Ablauf'], ['notizen', 'Notizen'],
   ['material', 'Material'], ['hue', 'Hausübung'], ['links', 'Links'], ['todos', 'To-dos (offene)'], ['files', 'Anhänge (als Verweis)'],
 ];
 
@@ -521,17 +544,17 @@ function demoDoc() {
     d.lessons[`${date}_${p}`] = { ...data, updatedAt: t };
   };
   L(0, 4, { subject: 'adm', klass: '', thema: 'Laptopwagen laden' });
-  L(0, 5, { subject: 'dg', klass: '3a', thema: 'Bildbearbeitung', notizen: '• Fotos vom Lehrausgang\n• Vorlage im Teams-Kurs', links: [{ id: 'l1', title: 'Vorlage im Kurs', url: 'https://example.org/vorlage' }] });
-  L(0, 6, { subject: 'dg', klass: '1a', thema: 'Sichere Passwörter', notizen: 'Passwort-Würfelspiel', hue: 'Drei Passwörter nach der Satz-Methode bilden', refl: { values: { zeit: 'passte', stoff: 'ja' }, gut: 'Der Knack-Zeit-Einstieg hat alle gepackt.', aendern: '' } });
-  L(0, 7, { subject: 'dg', thema: 'Bewerbung: Lebenslauf', notizen: 'Word-Vorlage öffnen, Foto einfügen\nEigene Daten eintragen' });
-  L(1, 3, { subject: 'inf', klass: '1a', thema: 'Scratch: Erste Schritte', notizen: '1. Std: Oberfläche erkunden\n2. Std: Katze tanzen lassen', ziel: 'Die SuS bewegen eine Figur mit Ereignis- und Bewegungsblöcken.', ablauf: [{ zeit: '15', phase: 'Einstieg', inhalt: 'Scratch-Oberfläche gemeinsam erkunden', material: 'Beamer' }, { zeit: '60', phase: 'Erarbeitung', inhalt: 'Katze tanzen lassen – Aufgabenkarten 1–4', material: 'Aufgabenkarten' }, { zeit: '25', phase: 'Abschluss', inhalt: 'Galerie-Rundgang', material: '' }], links: [{ id: 'l2', title: 'OneNote: Scratch-Einheit 2025', url: 'https://example.org/onenote/scratch' }] });
-  L(1, 5, { subject: 'inf', klass: '2a', thema: 'Python: Variablen', notizen: 'Eingabe/Ausgabe, kleines Quiz' });
-  L(2, 1, { subject: 'inf', klass: '2b', thema: 'Tabellen: Formeln', notizen: 'SUMME, MITTELWERT', split: true });
-  L(2, 2, { subject: 'inf', klass: '2b', thema: 'Tabellen: Übung', notizen: 'Taschengeld-Tabelle', hue: 'Tabelle fertigstellen' });
-  L(2, 3, { subject: 'inf', klass: '3a', entfaellt: true, notizen: 'Wandertag 3. Klassen', split: true });
-  L(2, 4, { subject: 'inf', klass: '3a', thema: 'HTML: Erste Webseite', notizen: 'Nur 1 Stunde – Kurzversion' });
-  L(4, 3, { subject: 'dg', klass: '2a', thema: 'Fake News erkennen', notizen: 'Echt oder fake? Einstieg\nFaktencheck in Partnerarbeit', hue: 'Eine Meldung mitbringen und prüfen' });
-  L(4, 5, { subject: 'inf', klass: '4ab', thema: 'Python: Schleifen', notizen: 'for-Schleife, Sternchen-Muster' });
+  L(0, 5, { subject: 'dg', klass: '3a', thema: 'Bildbearbeitung', kurz: '• Fotos vom Lehrausgang\n• Vorlage im Teams-Kurs', links: [{ id: 'l1', title: 'Vorlage im Kurs', url: 'https://example.org/vorlage' }] });
+  L(0, 6, { subject: 'dg', klass: '1a', thema: 'Sichere Passwörter', kurz: 'Passwort-Würfelspiel', hue: 'Drei Passwörter nach der Satz-Methode bilden', refl: { values: { zeit: 'passte', stoff: 'ja' } }, nachher: 'Der Knack-Zeit-Einstieg hat alle gepackt. Bei der Satz-Methode stehen geblieben.' });
+  L(0, 7, { subject: 'dg', thema: 'Bewerbung: Lebenslauf', kurz: 'Word-Vorlage öffnen, Foto einfügen\nEigene Daten eintragen' });
+  L(1, 3, { subject: 'inf', klass: '1a', thema: 'Scratch: Erste Schritte', kurz: '1. Std: Oberfläche erkunden\n2. Std: Katze tanzen lassen', ziel: 'Die SuS bewegen eine Figur mit Ereignis- und Bewegungsblöcken.', ablauf: [{ zeit: '15', phase: 'Einstieg', inhalt: 'Scratch-Oberfläche gemeinsam erkunden', material: 'Beamer' }, { zeit: '60', phase: 'Erarbeitung', inhalt: 'Katze tanzen lassen – Aufgabenkarten 1–4', material: 'Aufgabenkarten' }, { zeit: '25', phase: 'Abschluss', inhalt: 'Galerie-Rundgang', material: '' }], links: [{ id: 'l2', title: 'OneNote: Scratch-Einheit 2025', url: 'https://example.org/onenote/scratch' }] });
+  L(1, 5, { subject: 'inf', klass: '2a', thema: 'Python: Variablen', kurz: 'Eingabe/Ausgabe, kleines Quiz' });
+  L(2, 1, { subject: 'inf', klass: '2b', thema: 'Tabellen: Formeln', kurz: 'SUMME, MITTELWERT', split: true });
+  L(2, 2, { subject: 'inf', klass: '2b', thema: 'Tabellen: Übung', kurz: 'Taschengeld-Tabelle', hue: 'Tabelle fertigstellen' });
+  L(2, 3, { subject: 'inf', klass: '3a', entfaellt: true, kurz: 'Wandertag 3. Klassen', split: true });
+  L(2, 4, { subject: 'inf', klass: '3a', thema: 'HTML: Erste Webseite', kurz: 'Nur 1 Stunde – Kurzversion' });
+  L(4, 3, { subject: 'dg', klass: '2a', thema: 'Fake News erkennen', kurz: 'Echt oder fake? Einstieg\nFaktencheck in Partnerarbeit', hue: 'Eine Meldung mitbringen und prüfen' });
+  L(4, 5, { subject: 'inf', klass: '4ab', thema: 'Python: Schleifen', kurz: 'for-Schleife, Sternchen-Muster' });
   const ev = (dayOff, title, kind, time = '', ort = '') => {
     const id = uid();
     d.events[id] = { id, date: ymd(addDays(mon, dayOff)), title, kind, time, ort, updatedAt: t };
@@ -545,7 +568,7 @@ function demoDoc() {
   d.lessons[`${ymd(addDays(mon, 4))}_3`].todos = [{ id: 't4', text: 'Laptopwagen 2 reservieren', done: false }, { id: 't5', text: 'Checkliste 26× kopieren', done: false }];
   // Hinweis aus der Vorwoche
   const prev = addDays(mon, -7 + 4);
-  d.lessons[`${ymd(prev)}_4`] = { subject: 'dg', klass: '2b', thema: 'Urheberrecht', refl: { values: { zeit: 'zu knapp' }, gut: '', aendern: 'Mehr Zeit zum Ausprobieren am Laptop einplanen.' }, updatedAt: t };
+  d.lessons[`${ymd(prev)}_4`] = { subject: 'dg', klass: '2b', thema: 'Urheberrecht', refl: { values: { zeit: 'zu knapp' } }, nachher: 'Mehr Zeit zum Ausprobieren am Laptop einplanen. Lizenzen (CC) noch nicht besprochen.', updatedAt: t };
   // Erfundene SuS für die Demo
   const names = {
     '1a': ['Lena Berger', 'Tim Kainz', 'Ali Sahin', 'Sophie Huber', 'Jonas Mayr', 'Emma Leitner', 'Lukas Pichler', 'Mia Reiter', 'Sofia Wagner'],
@@ -578,5 +601,11 @@ function demoDoc() {
   for (const [id, text, subject, klass] of [['i1', 'Passwort-Escape-Room mit 3 Rätseln', 'dg', ''], ['i2', 'Kahoot zu Fake News als Abschluss', 'dg', '2a'], ['i3', 'Micro:bit Würfel programmieren', 'inf', '2b'], ['i4', 'Lehrausgang Druckerei?', '', '']]) {
     d.ideas[id] = { id, text, subject, klass, updatedAt: t };
   }
+  // Frühwarnung & Gespräch (erfunden)
+  d.talks.t1 = { id: 't1', student: 's-1a-1', kind: 'fw', date: ymd(addDays(mon, -7)), subject: 'inf', reason: 'Test 4, zwei Abgaben fehlen', informed: true, offer: 'angenommen', updatedAt: t };
+  d.talks.t2 = { id: 't2', student: 's-1a-1', kind: 'talk', date: ymd(addDays(mon, -4)), with: 'Mutter, KV', how: 'persönlich', reason: 'Frühwarnung Informatik', topic: 'Abgaben fehlen, im Unterricht oft abgelenkt', agreed: 'Abgaben nachreichen · Sitzplatz vorne', followUp: ymd(addDays(mon, 3)), followText: 'Abgaben nachgereicht?', updatedAt: t };
+  d.talks.t3 = { id: 't3', student: 's-1a-4', kind: 'fw', date: ymd(addDays(mon, 1)), subject: 'inf', reason: 'Projekt 4, viele －', informed: false, updatedAt: t };
+  d.memos.m1 = { id: 'm1', text: 'Schlüssel für EDV-Saal 2 zurückgeben', done: false, createdAt: t, updatedAt: t };
+  d.memos.m2 = { id: 'm2', text: 'Fachgruppe: Termin für Lehrplan-Abgleich vorschlagen', done: false, createdAt: t, updatedAt: t };
   return d;
 }

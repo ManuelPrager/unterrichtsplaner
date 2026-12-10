@@ -11,6 +11,7 @@ import { renderTemplate } from './views/template.js';
 import { renderSettings } from './views/settings.js';
 import { renderToday } from './views/today.js';
 import { renderClasses, renderAssessment } from './views/classes.js';
+import { feature } from './views/layout.js';
 
 const app = document.getElementById('app');
 let main;
@@ -47,6 +48,8 @@ async function boot() {
     startIdleTimer(async () => { await syncNow(); await logout(); });
     addEventListener('beforeunload', (e) => { if (isDirty()) { syncNow(); e.preventDefault(); e.returnValue = ''; } });
   }
+  // Dateien, die daneben fallen gelassen werden, nicht im Browser öffnen
+  for (const ev of ['dragover', 'drop']) addEventListener(ev, (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js');
 }
 
@@ -135,16 +138,19 @@ function renderShell(mode) {
 
 function route() {
   const raw = location.hash.replace(/^#\/?/, '').split('#')[0];
-  const [view, a, b] = raw.split('/');
+  const [view, a, b, c] = raw.split('/');
   const active = view === 'stunde' ? 'woche' : view === 'leistung' ? 'klassen' : view || getStart();
-  for (const el of document.querySelectorAll('[data-nav]')) el.classList.toggle('on', el.dataset.nav === active);
+  for (const el of document.querySelectorAll('[data-nav]')) {
+    el.classList.toggle('on', el.dataset.nav === active);
+    if (el.dataset.nav === 'klassen') el.hidden = !feature('sus');
+  }
   const scrollY = window.scrollY;
   switch (view) {
     case 'stunde': renderLesson(main, a, b); break;
     case 'vorlage': renderTemplate(main); break;
     case 'einstellungen': renderSettings(main); break;
     case 'heute': renderToday(main); break;
-    case 'klassen': renderClasses(main, a, b); break;
+    case 'klassen': renderClasses(main, a, b, c); break;
     case 'leistung': renderAssessment(main, a); break;
     case 'woche':
       if (a && /^\d{4}-W\d{2}$/.test(a)) { renderWeek(main, a); break; }
