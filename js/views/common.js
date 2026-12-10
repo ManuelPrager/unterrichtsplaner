@@ -1,4 +1,5 @@
-import { h, debounce, CLASS_COLORS, toast } from '../util.js';
+import { h, debounce, CLASS_COLORS, toast, safeUrl } from '../util.js';
+import { dialog } from './dialogs.js';
 import { tilePlanHint } from './planblock.js';
 import { attachFiles, fileDropZone } from '../files.js';
 import { feature } from './layout.js';
@@ -17,11 +18,35 @@ export function subjectLabel(subjectId, long = false) {
 
 export const klassLabel = (id) => store.klass(id)?.name || '';
 
-// Knopf zum OneNote-Abschnitt der Klasse (Link aus den Einstellungen)
+// Knopf zum OneNote-Abschnitt der Klasse (Link aus den Einstellungen) – ohne Link: „hinterlegen“
 export function notebookButton(classId, small = true) {
-  const url = store.klass(classId)?.onenote;
-  if (!url) return null;
-  return h('a', { class: 'btn ghost' + (small ? ' small' : '') + ' nb-btn', href: url, target: '_blank', rel: 'noopener', title: 'OneNote der Klasse öffnen' }, `📓 OneNote ${klassLabel(classId)}`);
+  const c = store.klass(classId);
+  if (!c) return null;
+  const cls = 'btn ghost' + (small ? ' small' : '') + ' nb-btn';
+  if (c.onenote) return h('a', { class: cls, href: c.onenote, target: '_blank', rel: 'noopener', title: 'OneNote der Klasse öffnen – für Notizen zu den Kindern' }, `📓 OneNote ${c.name}`);
+  return h('button', { type: 'button', class: cls + ' nb-setup', title: 'Link zum OneNote-Abschnitt dieser Klasse hinterlegen', onclick: () => openNotebookSetup(classId) }, `📓 OneNote ${c.name} verknüpfen`);
+}
+
+export function openNotebookSetup(classId) {
+  const c = store.klass(classId);
+  let url = c?.onenote || '';
+  const dlg = dialog(`📓 OneNote für ${c?.name || ''} verknüpfen`,
+    h('ol', { class: 'small stack gap4' },
+      h('li', null, 'OneNote öffnen (am PC oder iPhone, mit dem Schulkonto).'),
+      h('li', null, 'Links den Abschnitt dieser Klasse suchen (z. B. im Kursnotizbuch unter „Nur für Lehrkräfte“).'),
+      h('li', null, 'Rechtsklick (am iPhone: lange drücken) auf den Abschnitt → „Link zum Abschnitt kopieren“.'),
+      h('li', null, 'Hier einfügen und speichern.')),
+    h('label', { class: 'field' }, 'Link', h('input', { value: url, placeholder: 'https://… oder onenote:…', oninput: (e) => (url = e.target.value.trim()) })),
+    h('p', { class: 'muted small' }, 'Die App speichert nur diesen Link – deine Notizen zu den Kindern bleiben in OneNote. Ändern kannst du ihn auch unter Einstellungen → Klassen.'),
+    h('div', { class: 'row gap8 end' },
+      h('button', { class: 'btn ghost', value: 'cancel', formnovalidate: true }, 'Abbrechen'),
+      h('button', { class: 'btn', value: 'ok', onclick: (e) => {
+        const u = safeUrl(url);
+        if (url && !u) { e.preventDefault(); alert('Bitte einen Link einfügen, der mit https:// oder onenote: beginnt.'); return; }
+        store.saveClass({ id: classId, onenote: u || '' }, { render: true });
+        toast(u ? 'OneNote verknüpft' : 'Link entfernt');
+      } }, 'Speichern')));
+  return dlg;
 }
 
 export function klassColor(id) {

@@ -3,6 +3,7 @@
 import { h, toast } from '../util.js';
 import { store } from '../store.js';
 import { parseYmd, fmtDM } from '../dates.js';
+import { openAdopt } from './adopt.js';
 import { planFor, adoptItem, planLabel, plansForClass, deltaText, poolStatus } from '../jahresplan.js';
 
 const dShort = (d) => (d ? fmtDM(parseYmd(d)) : '');
@@ -78,10 +79,11 @@ export function lessonPlanSection(slot, rerender) {
         class: 'small-select', 'aria-label': 'Thema aus dem Pool übernehmen',
         onchange: (e) => {
           const it = items.find((x) => x.id === e.target.value);
+          e.target.value = '';
           if (!it) return;
-          store.save('plans', { id: pool.id, items: pool.items.map((x) => (x.id === it.id ? { ...x, status: 'geplant', usedIn: slot.key } : x)) });
-          store.editSlot(slot, { thema: it.title, poolItem: it.id, ...(l.notizen || !it.details ? {} : { notizen: it.details }) }, { render: true });
-          toast('Aus dem Themenpool übernommen'); rerender();
+          openAdopt({ title: it.title, details: it.details || '', links: it.links || [] }, {
+            slot, onAdopted: (s2) => store.save('plans', { id: pool.id, items: (store.doc.plans[pool.id].items || []).map((x) => (x.id === it.id ? { ...x, status: 'geplant', usedIn: s2.key } : x)) }, { render: true }),
+          });
         },
       }, h('option', { value: '' }, 'Thema aus dem Pool …'), items.map((i) => h('option', { value: i.id }, `${poolStatus(i) === 'geplant' ? '◐ ' : ''}${i.title}`))) : null));
   }

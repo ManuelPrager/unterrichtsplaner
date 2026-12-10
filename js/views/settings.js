@@ -169,7 +169,7 @@ export function renderSettings(root) {
   const modeText = { own: 'Eigenes Gerät – Daten auch offline gespeichert', shared: 'Schul-PC – nichts wird auf dem Gerät gespeichert', demo: 'Demo – Daten nur in diesem Browser' }[store.mode];
 
   root.replaceChildren(h('section', { class: 'page settings stack gap18' },
-    h('h1', null, 'Einstellungen'),
+    h('div', { class: 'row gap8 center wrap' }, h('h1', { class: 'grow' }, 'Einstellungen'), h('a', { class: 'btn ghost small', href: '#/vorlage' }, 'Stundenplan (Vorlage A/B) ›')),
     card('Fächer', h('p', { class: 'muted small' }, 'Die Farbe bestimmt die Farbe der Kacheln.'), subjects, newSubject),
     card('Klassen', h('p', { class: 'muted small' }, 'Die Farbe ist das Etikett der Klasse in den Kacheln. Die Schulstufe ergibt sich aus dem Namen (1a → 5. Stufe). Der OneNote-Link (z. B. zum Abschnitt der Klasse in deinem Notizbuch) erscheint als Knopf 📓 in der Stunde und unter „Heute“ – Notizen zu Kindern bleiben so in OneNote, nicht in der App.'), classes, newClass),
     card('Zeitraster', h('p', { class: 'muted small' }, 'Uhrzeiten der Stunden und Pausen. Pausen brauchst du für Pausenaufsichten.'), raster,

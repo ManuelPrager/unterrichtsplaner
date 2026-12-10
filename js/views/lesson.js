@@ -5,6 +5,7 @@ import { subjectStyle, subjectLabel, klassLabel, klassChip, stufeText, periodTex
 import { dialog } from './dialogs.js';
 import { deleteFile, attachFiles, fileDropZone } from '../files.js';
 import { makeDraggable } from '../drag.js';
+import { lessonIdeasSection, ideaList, fitsSlot, ideaStatus } from './ideas.js';
 import { BLOCKS, getLayout, saveLayout, foldOf, moveBlock, blockAvailable } from './layout.js';
 import { lessonPlanSection } from './planblock.js';
 
@@ -175,6 +176,7 @@ export function renderLesson(root, date, period) {
     hue: { body: () => hue, filled: Boolean(l.hue) },
     after: { body: () => after, filled: Boolean(l.nachher || Object.values(l.refl?.values || {}).some(Boolean)), cls: 'after-box' },
     links: { body: () => linksCard(slot, write, lesson, rerender), filled: (l.links || []).length + (l.files || []).length > 0 },
+    ideen: slot.subject && slot.subject !== 'adm' ? { body: () => lessonIdeasSection(slot), filled: ideaList().some((i) => i.klass === slot.klass && fitsSlot(i, slot) && ideaStatus(i) === 'offen'), cls: 'ideas-box' } : null,
   };
   const lay = getLayout();
   const shell = (id) => {

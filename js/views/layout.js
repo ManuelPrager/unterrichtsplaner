@@ -15,6 +15,7 @@ export const BLOCKS = {
   hue: { label: 'Hausübung', hint: '' },
   after: { label: 'Nach der Stunde', hint: '↩ erscheint bei der nächsten Stunde dieser Klasse' },
   links: { label: 'Links & Anhänge', hint: '' },
+  ideen: { label: 'Ideen', hint: 'passend zu Klasse und Fach', feature: 'ideen' },
 };
 
 export const FOLD = [
@@ -26,9 +27,9 @@ export const FOLD = [
 
 export const DEFAULT_LAYOUT = {
   main: ['kurz', 'ziel', 'notizen', 'ablauf', 'todos', 'material', 'hue'],
-  side: ['plan', 'after', 'links'],
+  side: ['plan', 'after', 'links', 'ideen'],
   hidden: [],
-  fold: { ablauf: 'auto' },
+  fold: { ablauf: 'auto', ideen: 'auto' },
 };
 
 // Stand aus den Einstellungen, ergänzt um neue / bereinigt um unbekannte Bausteine
@@ -74,7 +75,7 @@ export function stepBlock(layout, id, dir) {
 
 export const FEATURES = [
   ['todos', 'To-dos', 'pro Stunde und als Liste neben der Woche'],
-  ['ideen', 'Ideen-Speicher', 'neben der Woche'],
+  ['ideen', 'Ideen', 'eigener Menüpunkt, kurz neben der Woche und in der Stunde'],
   ['memos', '📌 Notizen', 'bleiben, bis du sie abhakst'],
   ['termine', 'Termine', 'Zeile über den Stunden und unter „Heute“'],
   ['countdown', 'Ferien-Countdown', 'unter „Heute“ und in der Woche'],

@@ -9,6 +9,7 @@ import { dialog } from './dialogs.js';
 import { readTable, downloadXlsx } from '../tabelle.js';
 import { parseFahrplan, parseBildungsplan, bildungSections, parsePool, rowsToText, pid, DIMS } from '../planimport.js';
 import { openOneNoteImport } from './onenote.js';
+import { openAdopt } from './adopt.js';
 import { activePlans, computeLane, deltaText, schoolYear, matchScore, planLabel, poolStatus } from '../jahresplan.js';
 
 const KIND_LABEL = { fahrplan: 'Jahresplan', bildung: 'Bildungsplan', pool: 'Themenpool' };
@@ -422,6 +423,9 @@ function poolView(plan) {
       it.feedback ? h('div', { class: 'small pool-fb' }, '💬 ', it.feedback) : null,
       used ? h('a', { class: 'small', href: `#/stunde/${used}/${it.usedIn.split('_')[1]}` }, `📅 ${dDay(used)}`) : null,
       h('div', { class: 'row gap4 wrap pool-acts' },
+        st !== 'gemacht' ? h('button', { class: 'link-btn small', onclick: () => openAdopt({ title: it.title, details: it.details || '', links: it.links || [] }, {
+          classes: plan.classes, onAdopted: (s2) => set(it.id, { status: 'geplant', usedIn: s2.key }),
+        }) }, '📅 Einplanen …') : null,
         POOL_COLS.filter(([v]) => v !== st).map(([v, t]) => h('button', { class: 'link-btn small', onclick: () => set(it.id, { status: v, ...(v === 'idee' ? { usedIn: '' } : {}) }) }, `→ ${t}`)),
         st === 'gemacht' && !it.feedback ? h('button', { class: 'link-btn small', onclick: () => openPoolItem(plan, it, true) }, '💬 Rückmeldung') : null));
   };
@@ -433,7 +437,7 @@ function poolView(plan) {
         list.map(card),
         v === 'idee' ? h('button', { class: 'link-btn small', onclick: () => openPoolItem(plan, null) }, '＋ Idee') : null);
     })),
-    h('p', { class: 'muted small' }, 'In der Stunde der Gruppe kannst du ein Thema aus dem Pool übernehmen – es wandert dann auf „Geplant“ und nach der Stunde auf „Gemacht“. Rückmeldungen (was hat gefallen?) helfen beim nächsten Durchgang.'));
+    h('p', { class: 'muted small' }, '„📅 Einplanen …“ (oder in der Stunde „Thema aus dem Pool …“) fragt dich, in welche Stunde und wohin: als Thema, an die Kurznotiz, an die Notizen oder als Ablauf-Zeile. Ein bestehendes Thema wird nur ersetzt, wenn du das ausdrücklich wählst. Danach wandert die Idee auf „Geplant“ und nach der Stunde auf „Gemacht“.'));
 }
 
 function openPoolItem(plan, item, focusFb = false) {
