@@ -119,6 +119,25 @@ Im Update-ZIP ist `js/config.js` absichtlich **nicht** enthalten – du kannst a
 - Links (Web, OneNote, andere Stunden) und Dateianhänge (landen in deinem OneDrive unter Apps → Anhänge)
 - Reflexion kurz und eingeklappt; „Für nächstes Mal“ erscheint bei der nächsten Stunde dieser Klasse
 
+### Version 2.7 – ohne SuS-Daten
+
+Die App speichert **keine Daten zu Schüler:innen** mehr (kein Menüpunkt „Klassen“, keine SuS-Notizen, Mitarbeit, Leistungen, Noten, Frühwarnungen).
+
+- Was davon bisher gespeichert war, löscht die App beim ersten Öffnen – auf dem Gerät und in OneDrive (planer.json).
+- **Notizen zu Kindern stattdessen in OneNote** (Schulkonto). In den *Einstellungen → Klassen* kannst du pro Klasse einen **OneNote-Link** eintragen (in OneNote: Rechtsklick auf den Abschnitt der Klasse → „Link zum Abschnitt kopieren“). Dann gibt es in jeder Stunde und unter „Heute“ einen Knopf **📓 OneNote 1a**.
+- Stunden, Jahresplan, Ideen, Termine, To-dos und Reflexionen bleiben unverändert.
+
+### Version 2.6.1 – Vergangene Stunden aus OneNote
+
+Menü **Jahresplan → ⤓ Vergangene Stunden aus OneNote**:
+
+1. In OneNote die Seite einer Woche öffnen, in die Tabelle klicken, **Strg+A** (2–3×, bis alles markiert ist), **Strg+C**.
+2. In der App ins Feld klicken, **Strg+V**.
+3. Woche prüfen (wird aus dem Titel „Woche 10 (9. - 13.11.)“ erkannt, sonst auswählen) und bei jeder Zeile Klasse/Fach prüfen („1A DG“ → 1a · DG). Das merkt sich die App.
+4. **Übernehmen & nächste Woche** – nächste Seite einfügen.
+
+Erste Zeile einer Zelle → Thema, ganzer Text → Notizen, Links → Links & Anhänge, die Spalte rechts neben Freitag → „Nach der Stunde“. Gibt es an dem Tag keine Stunde laut Stundenplan, nimmt die App eine andere Stunde derselben Klasse in dieser Woche. Bestehende Einträge werden nie überschrieben; doppelt einfügen schadet nicht.
+
 ### Version 2.6 – Jahresplan
 
 Neuer Menüpunkt **Jahresplan** – ein Fahrplan, der mitrutscht:
@@ -131,15 +150,6 @@ Neuer Menüpunkt **Jahresplan** – ein Fahrplan, der mitrutscht:
 - **Bildungsplan**: Checkliste pro Klasse (≈ = automatisch aus dem Jahresplan erkannt) und Lehrplan-Matrix.
 - **Themenpool** (z. B. Kreativgruppe): Ideen → Geplant → Gemacht, mit Rückmeldung und 🎯 Ziel. In der Gruppenstunde ein Thema aus dem Pool übernehmen.
 - **Export**: jederzeit ⇩ Excel; nach Schulschluss speichert die App beim ersten Öffnen automatisch den „Jahresrückblick“ als Excel.
-
-### Version 2.5 – SuS im Blick
-
-- **Raster** (Klassen → Raster): alle Kinder als Kacheln, ＋ / － / ✎ mit einem Tipp. Lange drücken oder Rechtsklick nimmt zurück. Oben wählst du, für welche Stunde es gilt. Aus jeder Stunde: „▦ Raster öffnen“.
-- **Fairness-Check**: ⏱ zeigt, wer seit über X Wochen nichts bekommen hat (in den Einstellungen änderbar oder ausschaltbar).
-- **Überblick** (Klassen → Überblick): pro Fach und Semester alle Leistungen, Ø, Notizen, Frühwarnungen – drucken oder **⇩ Excel**.
-- **Notenberechnung …**: eigene Bereiche, eigene Prozente, eigener Notenschlüssel (startet leer – es gibt keine fixen Werte). Mitarbeit wird automatisch aus ＋/－ berechnet und ist pro Kind änderbar (✎). Der Vorschlag ist nur Orientierung – „Meine Note“ entscheidet.
-- **Frühwarnung & Gespräche** im Profil, mit Wiedervorlage 🔔. Offene Frühwarnungen und fällige Wiedervorlagen stehen unter **Heute**.
-- **Heute Stunde für Stunde**: oben die Stunden als Leiste, darunter genau die eine Stunde mit Ablauf, To-dos und „Klasse im Blick“. Umschalten auf „ganzer Tag“ jederzeit möglich.
 
 ### Version 2.4 – Kacheln & Notizen
 - Kacheln: kein „noch nicht geplant“ mehr. Stattdessen ein ✓ zum Abhaken, wenn eine Stunde fertig geplant ist (am PC erscheint der Kreis beim Darüberfahren).
@@ -156,12 +166,6 @@ Neuer Menüpunkt **Jahresplan** – ein Fahrplan, der mitrutscht:
 - Ferien und schulfreie Tage für NÖ 2026/27 sind eingetragen (Einstellungen → Ferien & schulfreie Tage). Bitte mit dem Schulkalender abgleichen und schulautonome Tage ergänzen.
 - An schulfreien Tagen werden leere Stunden ausgeblendet.
 
-### Version 2.2 – SuS & Ideen
-- **SuS-Notizen** in jeder Stunde: `@` tippen → Name wählen → Notiz, Art (Leistung, Verhalten, Sozial, Elternkontakt – erweiterbar in den Einstellungen) und Ton ＋ ○ －. Die Notiz landet automatisch im Profil des Kindes. Auch in der Kurz-Reflexion unter „Heute“.
-- **Mitarbeit ＋/－**: in der Stunde „Mitarbeit“ → Namen antippen = ＋, kleiner Knopf = －. Im Profil als Summe pro Semester.
-- **Klassen** (neuer Menüpunkt): SuS-Liste, Profil mit Zeitleiste, Filter, Leistungen und **Drucken** (z. B. für das Elterngespräch).
-- **Klassenliste importieren**: Excel (.xlsx) oder CSV mit Vorname, Nachname, Klasse. Nur deine Klassen werden übernommen. Wer in einer neuen Liste fehlt, wird nur markiert.
-- **Gruppen** (z. B. „4a/4b Gr. 2“): unter Klassen → „Mitglieder wählen …“.
-- **Leistungen**: Tests, Projekte, Abgaben pro Klasse mit Note oder Punkten (Punkte → Note mit änderbarem Schlüssel).
+### Version 2.2 – Ideen
 - **Ideen-Speicher** neben der Woche: Idee notieren, auf eine Stunde ziehen (am iPhone: → „In Stunde übernehmen“).
-- **Datenschutz**: Schüler:innen-Daten liegen nur in deinem Schul-OneDrive. Verlässt ein Kind die Schule: Profil → „Schüler:in löschen“ (ältere Stände bleiben noch einige Zeit im OneDrive-Versionsverlauf). Notizen bitte sachlich formulieren – Kinder und Eltern haben ein Auskunftsrecht.
+
