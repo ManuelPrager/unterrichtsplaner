@@ -119,6 +119,30 @@ Im Update-ZIP ist `js/config.js` absichtlich **nicht** enthalten – du kannst a
 - Links (Web, OneNote, andere Stunden) und Dateianhänge (landen in deinem OneDrive unter Apps → Anhänge)
 - Reflexion kurz und eingeklappt; „Für nächstes Mal“ erscheint bei der nächsten Stunde dieser Klasse
 
+### Version 2.5 – SuS im Blick
+
+- **Raster** (Klassen → Raster): alle Kinder als Kacheln, ＋ / － / ✎ mit einem Tipp. Lange drücken oder Rechtsklick nimmt zurück. Oben wählst du, für welche Stunde es gilt. Aus jeder Stunde: „▦ Raster öffnen“.
+- **Fairness-Check**: ⏱ zeigt, wer seit über X Wochen nichts bekommen hat (in den Einstellungen änderbar oder ausschaltbar).
+- **Überblick** (Klassen → Überblick): pro Fach und Semester alle Leistungen, Ø, Notizen, Frühwarnungen – drucken oder **⇩ Excel**.
+- **Notenberechnung …**: eigene Bereiche, eigene Prozente, eigener Notenschlüssel (startet leer – es gibt keine fixen Werte). Mitarbeit wird automatisch aus ＋/－ berechnet und ist pro Kind änderbar (✎). Der Vorschlag ist nur Orientierung – „Meine Note“ entscheidet.
+- **Frühwarnung & Gespräche** im Profil, mit Wiedervorlage 🔔. Offene Frühwarnungen und fällige Wiedervorlagen stehen unter **Heute**.
+- **Heute Stunde für Stunde**: oben die Stunden als Leiste, darunter genau die eine Stunde mit Ablauf, To-dos und „Klasse im Blick“. Umschalten auf „ganzer Tag“ jederzeit möglich.
+
+### Version 2.4 – Kacheln & Notizen
+- Kacheln: kein „noch nicht geplant“ mehr. Stattdessen ein ✓ zum Abhaken, wenn eine Stunde fertig geplant ist (am PC erscheint der Kreis beim Darüberfahren).
+- Die Kachel hat eine eigene **Kurznotiz**. Die ausführlichen **Notizen** in den Details bleiben getrennt und werden von der Kachel nie überschrieben. Bisherige Kachel-Notizen sind automatisch zur Kurznotiz geworden.
+- Details: Kurznotiz, Ziel und Notizen stehen oben. Der **Ablauf** ist einklappbar (offen, sobald etwas drinsteht).
+- **Dateien hineinziehen**: auf eine Kachel in der Woche oder irgendwo auf die Seite einer Stunde.
+- **📌 Notizen** neben der Woche und unter „Heute“: bleiben stehen, bis du sie abhakst oder löschst.
+- **To-dos** bleiben sichtbar, bis sie abgehakt sind – auch aus früheren Wochen (rot = überfällig).
+- **Nach der Stunde**: ein Notizfeld (ersetzt „Was war gut“ / „Für nächstes Mal“ – Bisheriges wurde übernommen). Es steht in den Details rechts oben. Die Notiz erscheint als ↩-Zeile auf der Kachel der nächsten Stunde dieser Klasse. Wie viele Zeilen und ob nur bis zum ✓ oder immer: „Kachel anpassen“.
+- **Bausteine verschieben**: in den Details einer Stunde einen Baustein am ⠿ neben der Überschrift anfassen (am PC erscheint es beim Darüberfahren, am iPhone kurz gedrückt halten) und an die gewünschte Stelle ziehen – auch in die rechte Spalte. Die Reihenfolge gilt für alle Stunden.
+
+### Version 2.3 – Ferien-Countdown
+- Countdown bis zu den nächsten Ferien und bis zu den Sommerferien (unter „Heute“ und in der Woche), gezählt in Schultagen.
+- Ferien und schulfreie Tage für NÖ 2026/27 sind eingetragen (Einstellungen → Ferien & schulfreie Tage). Bitte mit dem Schulkalender abgleichen und schulautonome Tage ergänzen.
+- An schulfreien Tagen werden leere Stunden ausgeblendet.
+
 ### Version 2.2 – SuS & Ideen
 - **SuS-Notizen** in jeder Stunde: `@` tippen → Name wählen → Notiz, Art (Leistung, Verhalten, Sozial, Elternkontakt – erweiterbar in den Einstellungen) und Ton ＋ ○ －. Die Notiz landet automatisch im Profil des Kindes. Auch in der Kurz-Reflexion unter „Heute“.
 - **Mitarbeit ＋/－**: in der Stunde „Mitarbeit“ → Namen antippen = ＋, kleiner Knopf = －. Im Profil als Summe pro Semester.
