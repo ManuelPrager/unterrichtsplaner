@@ -7,7 +7,7 @@
 
 import { CONFIG } from './config.js';
 import { getToken } from './auth.js';
-import { store, merge, normalize } from './store.js';
+import { store, merge, normalize, hasSusData } from './store.js';
 import { debounce } from './util.js';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0/me/drive/special/approot';
@@ -45,11 +45,13 @@ async function fetchRemote() {
   if (r.status === 404) return { exists: false };
   if (!r.ok) throw new Error(`OneDrive: ${r.status}`);
   const item = await r.json();
-  if (item.eTag === meta.eTag) return { exists: true, eTag: item.eTag, unchanged: true };
+  // Einmalig vollständig laden, damit alte SuS-Daten (Version 2.5) sicher auch in OneDrive gelöscht werden
+  if (item.eTag === meta.eTag && localStorage.getItem('planer.susGone')) return { exists: true, eTag: item.eTag, unchanged: true };
   const url = item['@microsoft.graph.downloadUrl'];
   const c = url ? await fetch(url) : await graph(filePath() + ':/content');
   if (!c.ok) throw new Error(`OneDrive Download: ${c.status}`);
-  return { exists: true, eTag: item.eTag, doc: normalize(await c.json()) };
+  const raw = await c.json();
+  return { exists: true, eTag: item.eTag, doc: normalize(raw), purge: hasSusData(raw) };
 }
 
 async function upload(doc, eTag) {
@@ -79,8 +81,8 @@ export async function syncNow() {
         if (JSON.stringify(merged) !== JSON.stringify(local)) store.replace(merged, { remote: true });
         local = store.doc;
         meta.eTag = remote.eTag;
-        const needsUpload = JSON.stringify(local) !== JSON.stringify(remote.doc);
-        if (!needsUpload) { meta.dirty = false; break; }
+        const needsUpload = remote.purge || JSON.stringify(local) !== JSON.stringify(remote.doc);
+        if (!needsUpload) { meta.dirty = false; localStorage.setItem('planer.susGone', '1'); break; }
       } else if (remote.unchanged && !meta.dirty) {
         break;
       }
@@ -88,6 +90,7 @@ export async function syncNow() {
       if (up.conflict) { meta.eTag = null; continue; }
       meta.eTag = up.eTag;
       meta.dirty = false;
+      localStorage.setItem('planer.susGone', '1');
       break;
     }
     meta.save();

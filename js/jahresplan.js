@@ -24,7 +24,7 @@ export function schoolYear(today = todayYmd(), doc = store.doc) {
 }
 
 // A/B für Wochen ohne Eintrag abwechselnd fortschreiben (nur für die Vorschau)
-function docWithAB(doc, from, to) {
+export function docWithAB(doc, from, to) {
   const known = Object.entries(doc.weeks || {}).filter(([, m]) => m?.ab).map(([k, m]) => [mondayOf(k).getTime(), m.ab]).sort((a, b) => a[0] - b[0]);
   if (!known.length) return { doc, inferred: new Set() };
   const weeks = { ...doc.weeks };

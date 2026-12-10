@@ -35,45 +35,30 @@ export const DEFAULT_TIMESLOTS = [
 // Was in den Kacheln der Wochenansicht sichtbar ist
 export const DEFAULT_TILE = { thema: true, notizen: true, zeilen: 3, raum: true, material: false, symbole: true, klassFarbe: true, letzteZeilen: 2, letzteBis: 'fertig' };
 
-// Arten von SuS-Notizen (in den Einstellungen erweiterbar)
-export const DEFAULT_NOTE_CATS = [
-  { id: 'leistung', label: 'Leistung', color: '#2F5FD0' },
-  { id: 'verhalten', label: 'Verhalten', color: '#B3401E' },
-  { id: 'sozial', label: 'Sozial', color: '#2B7D50' },
-  { id: 'eltern', label: 'Elternkontakt', color: '#6E4DC9' },
-];
-
-// SuS-Einstellungen: „lange nichts erfasst“ ab X Wochen, Fristen für Frühwarnungen je Semester
-export const DEFAULT_SUS = { fairWeeks: 3, fwFrist1: '', fwFrist2: '' };
-
-// students:    { id, vorname, nachname, klass, inactive }
-// notes:       SuS-Notizen { id, text, students: [ids], cat, tone: '+' | '-' | '', lessonKey, date }
-// ideas:       { id, text, subject, klass, usedIn, usedAt }
-// mitarbeit:   Schlüssel "stunde|schüler" → { plus, minus, student, lessonKey, subject, date }
-// assessments: Leistungsfeststellungen { id, klass, subject, title, date, kind, mode: 'note' | 'punkte', max, results: { schülerId: Wert } }
-// talks:       Frühwarnung / Gespräch { id, student, kind: 'fw' | 'talk', date, subject, reason, informed, offer, with, topic, agreed, followUp, followText, followDone }
-// grades:      Schlüssel "klasse|fach|zeitraum|schüler" → { note, ma } (eigene Note, händische Mitarbeitsnote)
 // plans:       Jahresplan / Bildungsplan / Themenpool { id, kind: 'fahrplan' | 'bildung' | 'pool', title, classes, subjects, … }
 //              fahrplan: items [{ id, n, subject, title, details, hint, links, tags, pin, orig, refs }], original (eingefroren),
 //                        unit 'tile' | 'period', sync { klasse: { fach: { item, date } } }, skips { klasse: [itemIds] }
 //              bildung:  stufe, topics [{ id, title, bullets [{ id, text, note }], material, links, codes [{ code, dim }] }], codeTitles, checks { klasse: { bulletId: true | false } }
 //              pool:     goal, goalDate, items [{ id, title, details, feedback, status: 'idee' | 'geplant' | 'gemacht', usedIn, links }]
 // Stunden (lessons) können verweisen: planItem (Punkt im Jahresplan), planOff (außerplanmäßig), poolItem
-const MAPS = ['subjects', 'classes', 'weeks', 'lessons', 'events', 'students', 'notes', 'ideas', 'mitarbeit', 'assessments', 'memos', 'talks', 'grades', 'plans'];
+const MAPS = ['subjects', 'classes', 'weeks', 'lessons', 'events', 'ideas', 'memos', 'plans'];
+// Früher (2.5): Daten zu Schüler:innen – werden beim Laden entfernt und aus OneDrive gelöscht
+export const SUS_KEYS = ['students', 'notes', 'mitarbeit', 'assessments', 'talks', 'grades'];
+export const hasSusData = (raw) => Boolean(raw && (SUS_KEYS.some((k) => raw[k] && Object.keys(raw[k]).length) || raw.settings?.noteCats || raw.settings?.sus || raw.settings?.grading));
 const BLOCKS = ['settings', 'template'];
 
 export function emptyDoc() {
   // updatedAt: 0 → ein leerer Stand verliert immer gegen echte Daten
   return {
     schema: 3,
-    settings: { reflection: DEFAULT_REFLECTION, timeslots: DEFAULT_TIMESLOTS, tile: DEFAULT_TILE, noteCats: DEFAULT_NOTE_CATS, sus: DEFAULT_SUS, grading: {}, updatedAt: 0 },
+    settings: { reflection: DEFAULT_REFLECTION, timeslots: DEFAULT_TIMESLOTS, tile: DEFAULT_TILE, updatedAt: 0 },
     subjects: {},
     classes: {},
     template: { A: {}, B: {}, updatedAt: 0 },
     weeks: {},
     lessons: {},
     events: {}, // Termine: { id, date, time, title, ort, kind: 't' | 's' | 'a' }
-    students: {}, notes: {}, ideas: {}, mitarbeit: {}, assessments: {}, memos: {}, talks: {}, grades: {}, plans: {},
+    ideas: {}, memos: {}, plans: {},
   };
 }
 
@@ -112,16 +97,17 @@ export function normalize(doc) {
   if (!Array.isArray(d.settings.reflection)) d.settings.reflection = DEFAULT_REFLECTION;
   if (!Array.isArray(d.settings.timeslots) || !d.settings.timeslots.length) d.settings.timeslots = DEFAULT_TIMESLOTS;
   d.settings.tile = { ...DEFAULT_TILE, ...(d.settings.tile || {}) };
-  if (!Array.isArray(d.settings.noteCats) || !d.settings.noteCats.length) d.settings.noteCats = DEFAULT_NOTE_CATS;
-  d.settings.sus = { ...DEFAULT_SUS, ...(d.settings.sus || {}) };
-  if (!d.settings.grading || typeof d.settings.grading !== 'object') d.settings.grading = {};
+  // keine SuS-Daten mehr
+  for (const k of SUS_KEYS) delete d[k];
+  for (const k of ['noteCats', 'sus', 'grading']) delete d.settings[k];
+  if (d.settings.features) for (const k of ['sus', 'mitarbeit', 'leistungen']) delete d.settings.features[k];
   d.template = { A: {}, B: {}, updatedAt: 0, ...(d.template || {}) };
   return d;
 }
 
 // ── Store ───────────────────────────────────────────────────
 
-const KEYS = { own: 'planer.data', demo: 'planer.demo9' };
+const KEYS = { own: 'planer.data', demo: 'planer.demo10' };
 
 class Store {
   constructor() {
@@ -137,11 +123,15 @@ class Store {
     if (key) {
       try {
         const raw = localStorage.getItem(key);
-        if (raw) this.doc = normalize(JSON.parse(raw));
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          this.doc = normalize(parsed);
+          if (hasSusData(parsed)) this.persist(); // alte SuS-Daten sofort auch lokal entfernen
+        }
       } catch (e) { console.warn('Lokale Daten unlesbar', e); }
     }
     if (mode === 'demo') {
-      for (const k of ['planer.demo', 'planer.demo2', 'planer.demo3', 'planer.demo4', 'planer.demo5', 'planer.demo6', 'planer.demo7', 'planer.demo8']) localStorage.removeItem(k); // alte Demos
+      for (const k of ['planer.demo', 'planer.demo2', 'planer.demo3', 'planer.demo4', 'planer.demo5', 'planer.demo6', 'planer.demo7', 'planer.demo8', 'planer.demo9']) localStorage.removeItem(k); // alte Demos
       if (!localStorage.getItem(KEYS.demo)) { this.doc = demoDoc(); this.persist(); }
     }
   }
@@ -152,7 +142,7 @@ class Store {
   }
 
   clearLocal() {
-    for (const k of [...Object.values(KEYS), 'planer.demo', 'planer.demo2', 'planer.demo3', 'planer.demo4', 'planer.demo5', 'planer.meta']) localStorage.removeItem(k);
+    for (const k of [...Object.values(KEYS), 'planer.demo', 'planer.demo2', 'planer.demo3', 'planer.demo4', 'planer.demo5', 'planer.demo6', 'planer.demo7', 'planer.demo8', 'planer.demo9', 'planer.meta']) localStorage.removeItem(k);
   }
 
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -229,7 +219,7 @@ class Store {
     this.changed(opts);
   }
 
-  // Allgemein: Eintrag in einer Sammlung speichern (students, notes, ideas, assessments …)
+  // Allgemein: Eintrag in einer Sammlung speichern (ideas, memos, plans …)
   save(map, rec, opts) {
     const id = rec.id || uid();
     this.doc[map][id] = { ...this.doc[map][id], ...rec, id, updatedAt: now() };
@@ -522,7 +512,7 @@ function demoDoc() {
   S('inf', 'Informatik', 'INF', SUBJECT_COLORS[1]);
   S('adm', 'Administration', 'Admin', SUBJECT_COLORS[7]);
   [['1a', '1a'], ['2a', '2a'], ['2b', '2b'], ['3a', '3a'], ['4a', '4a'], ['4b', '4b'], ['4ab', '4a/4b Gr. 2']].forEach(([id, name], i) => {
-    d.classes[id] = { id, name, color: CLASS_COLORS[i % CLASS_COLORS.length], updatedAt: t };
+    d.classes[id] = { id, name, color: CLASS_COLORS[i % CLASS_COLORS.length], ...(id === '1a' ? { onenote: 'https://example.org/onenote/1a' } : {}), updatedAt: t };
   });
   const I1 = 'INF1 (2. Stock)', I2 = 'INF2 (3. Stock)';
   const A = {
@@ -578,42 +568,9 @@ function demoDoc() {
   // Hinweis aus der Vorwoche
   const prev = addDays(mon, -7 + 4);
   d.lessons[`${ymd(prev)}_4`] = { subject: 'dg', klass: '2b', thema: 'Urheberrecht', refl: { values: { zeit: 'zu knapp' } }, nachher: 'Mehr Zeit zum Ausprobieren am Laptop einplanen. Lizenzen (CC) noch nicht besprochen.', updatedAt: t };
-  // Erfundene SuS für die Demo
-  const names = {
-    '1a': ['Lena Berger', 'Tim Kainz', 'Ali Sahin', 'Sophie Huber', 'Jonas Mayr', 'Emma Leitner', 'Lukas Pichler', 'Mia Reiter', 'Sofia Wagner'],
-    '2a': ['Anna Bauer', 'David Gruber', 'Elias Hofer', 'Hannah Moser', 'Leon Steiner', 'Marie Fuchs'],
-    '2b': ['Ben Koller', 'Clara Wimmer', 'Felix Lang', 'Laura Schmid', 'Noah Weiß', 'Sarah Haas'],
-    '3a': ['Julia Eder', 'Max Brunner', 'Nina Holzer', 'Paul Winkler', 'Lea Schwarz'],
-    '4a': ['Jakob Aigner', 'Valentina Baumgartner', 'Simon Reiter'],
-    '4b': ['Lisa Egger', 'Florian Wolf', 'Katharina Berger'],
-  };
-  for (const [klass, list] of Object.entries(names)) {
-    list.forEach((n, i) => {
-      const [vorname, nachname] = n.split(' ');
-      const id = `s-${klass}-${i}`;
-      d.students[id] = { id, vorname, nachname, klass, updatedAt: t };
-    });
-  }
-  d.classes['4ab'].members = ['s-4a-0', 's-4a-1', 's-4b-0', 's-4b-1'];
-  const k1 = `${ymd(addDays(mon, 1))}_3`;
-  const N = (id, text, students, cat, tone, lessonKey, date) => (d.notes[id] = { id, text, students, cat, tone, lessonKey, date, updatedAt: t });
-  N('n1', '@Lena B. hat als Erste die Katze tanzen lassen und anderen geholfen', ['s-1a-0'], 'leistung', '+', k1, ymd(addDays(mon, 1)));
-  N('n2', '@Tim K. @Jonas M. mehrmals Spiele geöffnet – ermahnt', ['s-1a-1', 's-1a-4'], 'verhalten', '-', k1, ymd(addDays(mon, 1)));
-  N('n3', 'Telefonat mit Mutter: möchte zum Robotik-Kurs – Info geschickt', ['s-1a-0'], 'eltern', '', '', ymd(addDays(mon, -12)));
-  for (const [sid, plus, minus] of [['s-1a-0', 3, 0], ['s-1a-1', 1, 2], ['s-1a-3', 2, 0], ['s-1a-4', 0, 1]]) {
-    d.mitarbeit[`${k1}|${sid}`] = { student: sid, lessonKey: k1, subject: 'inf', date: ymd(addDays(mon, 1)), plus, minus, updatedAt: t };
-  }
-  d.assessments.a1 = { id: 'a1', klass: '1a', subject: 'dg', title: 'Test: Ordner & Dateien', date: ymd(addDays(mon, -20)), kind: 'Test', mode: 'punkte', max: 20,
-    results: { 's-1a-0': 19, 's-1a-1': 11, 's-1a-2': 14, 's-1a-3': 17, 's-1a-4': 9, 's-1a-5': 16, 's-1a-6': 13, 's-1a-7': 18 }, updatedAt: t };
-  d.assessments.a2 = { id: 'a2', klass: '1a', subject: 'inf', title: 'Projekt: Scratch-Spiel', date: ymd(addDays(mon, -6)), kind: 'Projekt', mode: 'note',
-    results: { 's-1a-0': '1', 's-1a-1': '3', 's-1a-3': '2', 's-1a-4': '4' }, updatedAt: t };
   for (const [id, text, subject, klass] of [['i1', 'Passwort-Escape-Room mit 3 Rätseln', 'dg', ''], ['i2', 'Kahoot zu Fake News als Abschluss', 'dg', '2a'], ['i3', 'Micro:bit Würfel programmieren', 'inf', '2b'], ['i4', 'Lehrausgang Druckerei?', '', '']]) {
     d.ideas[id] = { id, text, subject, klass, updatedAt: t };
   }
-  // Frühwarnung & Gespräch (erfunden)
-  d.talks.t1 = { id: 't1', student: 's-1a-1', kind: 'fw', date: ymd(addDays(mon, -7)), subject: 'inf', reason: 'Test 4, zwei Abgaben fehlen', informed: true, offer: 'angenommen', updatedAt: t };
-  d.talks.t2 = { id: 't2', student: 's-1a-1', kind: 'talk', date: ymd(addDays(mon, -4)), with: 'Mutter, KV', how: 'persönlich', reason: 'Frühwarnung Informatik', topic: 'Abgaben fehlen, im Unterricht oft abgelenkt', agreed: 'Abgaben nachreichen · Sitzplatz vorne', followUp: ymd(addDays(mon, 3)), followText: 'Abgaben nachgereicht?', updatedAt: t };
-  d.talks.t3 = { id: 't3', student: 's-1a-4', kind: 'fw', date: ymd(addDays(mon, 1)), subject: 'inf', reason: 'Projekt 4, viele －', informed: false, updatedAt: t };
   // Jahresplan (erfunden): 1a DG + INF, ab Schulbeginn
   const DG = ['Kennenlernen, Regeln im EDV-Saal', 'Anmelden: Schulkonto & Passwort', 'Tastatur und Maus [flex. Schreibtrainer-Slot]', 'Ordner & Dateien anlegen', 'Ordner & Dateien: Übung [Check 1]', 'E-Mail schreiben',
     'Grundbegriffe: Hardware & Software', 'Grundbegriffe: Eingabe – Verarbeitung – Ausgabe', 'Grundbegriffe: Speicher & Dateigrößen [Check 2]', 'Ergonomie am Arbeitsplatz', 'Puffer / Wiederholung', 'Sichere Passwörter',
