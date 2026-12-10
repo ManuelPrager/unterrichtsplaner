@@ -119,6 +119,19 @@ Im Update-ZIP ist `js/config.js` absichtlich **nicht** enthalten – du kannst a
 - Links (Web, OneNote, andere Stunden) und Dateianhänge (landen in deinem OneDrive unter Apps → Anhänge)
 - Reflexion kurz und eingeklappt; „Für nächstes Mal“ erscheint bei der nächsten Stunde dieser Klasse
 
+### Version 2.6 – Jahresplan
+
+Neuer Menüpunkt **Jahresplan** – ein Fahrplan, der mitrutscht:
+
+- **Importieren** (＋ Plan importieren): Tabelle aus Word/OneNote einfügen oder eine .txt-Datei wählen. Jede Schulstufe einzeln – DG und INF gemeinsam oder pro Fach (Häkchen beim Fach weg = nur das andere importieren). Ferien-Zeilen werden übersprungen, [Check], Schreibtrainer und Puffer erkannt, Links wandern in „Links & Anhänge“ der Stunde.
+- **Rutscht mit**: Die Themen legen sich der Reihe nach auf deine Stunden laut Vorlage A/B. Fällt eine Stunde aus (Ferien, Feiertag, „Stunde entfällt“), rutscht der Rest nach – zuerst werden Puffer aufgebraucht. 📌 = fixes Datum (z. B. Safer Internet Day). Reicht es sich bis Schulschluss nicht aus, siehst du das sofort.
+- **Stand**: Wer mitten im Jahr importiert, steht automatisch beim Thema, das laut Originaldatum als Nächstes dran ist. Mit „Stand ändern …“ korrigierst du das.
+- **In der Woche**: Leere Kacheln zeigen „📋 Thema laut Plan“ – antippen = übernehmen. In der Stunde: Baustein „Jahresplan“ mit Übernehmen, „Anderes Thema – Plan rutscht“ oder einem anderen Punkt.
+- **Drei Ansichten**: Aktueller Plan · Ursprünglich (bleibt eingefroren) · Tatsächlich gehalten (füllt sich von selbst).
+- **Bildungsplan**: Checkliste pro Klasse (≈ = automatisch aus dem Jahresplan erkannt) und Lehrplan-Matrix.
+- **Themenpool** (z. B. Kreativgruppe): Ideen → Geplant → Gemacht, mit Rückmeldung und 🎯 Ziel. In der Gruppenstunde ein Thema aus dem Pool übernehmen.
+- **Export**: jederzeit ⇩ Excel; nach Schulschluss speichert die App beim ersten Öffnen automatisch den „Jahresrückblick“ als Excel.
+
 ### Version 2.5 – SuS im Blick
 
 - **Raster** (Klassen → Raster): alle Kinder als Kacheln, ＋ / － / ✎ mit einem Tipp. Lange drücken oder Rechtsklick nimmt zurück. Oben wählst du, für welche Stunde es gilt. Aus jeder Stunde: „▦ Raster öffnen“.

@@ -1,4 +1,4 @@
-import { h } from './util.js';
+import { h, getStart } from './util.js';
 import { isConfigured } from './config.js';
 import { store } from './store.js';
 import { getMode, setMode, initAuth, login, logout, startIdleTimer, currentAccount } from './auth.js';
@@ -9,6 +9,10 @@ import { renderWeek } from './views/week.js';
 import { renderLesson } from './views/lesson.js';
 import { renderTemplate } from './views/template.js';
 import { renderSettings } from './views/settings.js';
+import { renderToday } from './views/today.js';
+import { renderClasses, renderAssessment } from './views/classes.js';
+import { feature } from './views/layout.js';
+import { renderJahresplan, maybeYearEnd } from './views/jahresplan.js';
 
 const app = document.getElementById('app');
 let main;
@@ -36,10 +40,17 @@ async function boot() {
   });
 
   if (mode !== 'demo') startSync();
+  // Heute-Ansicht jede Minute aktualisieren (außer man tippt gerade)
+  setInterval(() => {
+    const onToday = /^#\/heute/.test(location.hash) || (!location.hash.replace(/^#\/?/, '') && getStart() === 'heute');
+    if (onToday && document.visibilityState === 'visible' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) route();
+  }, 60_000);
   if (mode === 'shared') {
     startIdleTimer(async () => { await syncNow(); await logout(); });
     addEventListener('beforeunload', (e) => { if (isDirty()) { syncNow(); e.preventDefault(); e.returnValue = ''; } });
   }
+  // Dateien, die daneben fallen gelassen werden, nicht im Browser öffnen
+  for (const ev of ['dragover', 'drop']) addEventListener(ev, (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js');
 }
 
@@ -81,7 +92,10 @@ function renderLogin(mode) {
 // ── Grundgerüst ─────────────────────────────────────────────
 
 const NAV = [
+  ['heute', 'Heute', 'M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'],
   ['woche', 'Woche', 'M3 5h18v15H3zM3 10h18M8 3v4M16 3v4'],
+  ['klassen', 'Klassen', 'M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.4M15.5 4.2a3.5 3.5 0 0 1 0 6.6'],
+  ['jahresplan', 'Jahresplan', 'M4 19V5M4 19h16M8 15l3-4 3 2 5-6M17 7h2v2'],
   ['vorlage', 'Vorlage A/B', 'M4 4h16v16H4zM4 9h16M4 14h16M9 4v16M14 4v16'],
   ['einstellungen', 'Einstellungen', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
 ];
@@ -126,20 +140,30 @@ function renderShell(mode) {
 
 function route() {
   const raw = location.hash.replace(/^#\/?/, '').split('#')[0];
-  const [view, a, b] = raw.split('/');
-  for (const el of document.querySelectorAll('[data-nav]')) el.classList.toggle('on', el.dataset.nav === (view === 'stunde' ? 'woche' : view || 'woche'));
+  const [view, a, b, c] = raw.split('/');
+  const active = view === 'stunde' ? 'woche' : view === 'leistung' ? 'klassen' : view || getStart();
+  for (const el of document.querySelectorAll('[data-nav]')) {
+    el.classList.toggle('on', el.dataset.nav === active);
+    if (el.dataset.nav === 'klassen') el.hidden = !feature('sus');
+  }
   const scrollY = window.scrollY;
   switch (view) {
     case 'stunde': renderLesson(main, a, b); break;
     case 'vorlage': renderTemplate(main); break;
     case 'einstellungen': renderSettings(main); break;
+    case 'heute': renderToday(main); break;
+    case 'klassen': renderClasses(main, a, b, c); break;
+    case 'leistung': renderAssessment(main, a); break;
+    case 'jahresplan': renderJahresplan(main, a, b, c); break;
     case 'woche':
       if (a && /^\d{4}-W\d{2}$/.test(a)) { renderWeek(main, a); break; }
     // fallthrough
     default:
-      renderWeek(main, weekKey(new Date()));
+      if (!view && getStart() === 'heute') renderToday(main);
+      else renderWeek(main, weekKey(new Date()));
   }
   if (route.last === raw) window.scrollTo(0, scrollY); else window.scrollTo(0, 0);
+  if (!route.yearChecked) { route.yearChecked = true; try { maybeYearEnd(); } catch (e) { console.warn(e); } }
   route.last = raw;
 }
 

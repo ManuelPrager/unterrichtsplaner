@@ -47,3 +47,40 @@ export async function deleteFile(itemId) {
   const r = await fetch(`${GRAPH}/items/${encodeURIComponent(itemId)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
   if (!r.ok && r.status !== 404) throw new Error(`Löschen fehlgeschlagen (${r.status})`);
 }
+
+// Mehrere Dateien an eine Stunde hängen (Knopf oder Hineinziehen)
+// setStatus(text) zeigt den Fortschritt; Rückgabe: Anzahl angehängter Dateien
+export async function attachFiles(slot, files, setStatus = () => {}) {
+  const { store } = await import('./store.js');
+  if (store.mode === 'demo') { alert('Dateien anhängen geht nach der Anmeldung – sie werden in deinem OneDrive gespeichert.'); return 0; }
+  let n = 0;
+  for (const file of files) {
+    if (file.size > MAX_SIZE) { alert(`„${file.name}“ ist größer als 100 MB.`); continue; }
+    if (!file.size && !file.type) { alert(`„${file.name}“ ist ein Ordner – bitte einzelne Dateien ziehen.`); continue; }
+    try {
+      setStatus(`„${file.name}“ wird hochgeladen …`);
+      const att = await uploadFile(slot.key, file, (p) => setStatus(`„${file.name}“ wird hochgeladen … ${Math.round(p * 100)} %`));
+      store.editSlot(slot, { files: [...(store.doc.lessons[slot.key]?.files || []), att] });
+      n++;
+    } catch (err) { alert(`„${file.name}“: ${err.message}`); }
+  }
+  setStatus('');
+  return n;
+}
+
+// Element als Ablage für Dateien aus dem Explorer/Finder
+export function fileDropZone(el, onFiles) {
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  let depth = 0;
+  el.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; el.classList.add('file-over'); });
+  el.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  el.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) el.classList.remove('file-over'); });
+  el.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    depth = 0; el.classList.remove('file-over');
+    const files = [...e.dataTransfer.files];
+    if (files.length) onFiles(files);
+  });
+  return el;
+}

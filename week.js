@@ -1,8 +1,13 @@
 import { h, toast } from '../util.js';
-import { store, slotFor, dayTiles, dayDuties, timeslots, lessonNos, nextNo, moveLessons, hasContent, templateFor } from '../store.js';
+import { store, openTodoList, setTodo, slotFor, dayTiles, dayDuties, timeslots, lessonNos, nextNo, moveLessons, hasContent, templateFor } from '../store.js';
 import { DAYS, DAYS_LONG, mondayOf, addDays, fmtDM, shiftWeek, weekNo, weekRangeLabel, weekKey, ymd } from '../dates.js';
 import { lessonTile, subjectLabel, klassLabel } from './common.js';
 import { makeDraggable } from '../drag.js';
+import { dialog, eventList, openEventDialog } from './dialogs.js';
+import { ideasPanel, memoPanel } from './ideas.js';
+import { countdownLine, freeChip } from './countdown.js';
+import { feature } from './layout.js';
+import { freeOn } from '../ferien.js';
 
 let selectedDay = null; // Handy: gewählter Tag
 let showAll = false;    // leere späte Stunden einblenden
@@ -14,7 +19,10 @@ export function renderWeek(root, wk) {
   const todayStr = ymd(new Date());
   const days = [1, 2, 3, 4, 5].map((d) => {
     const date = ymd(addDays(mon, d - 1));
-    return { d, date, tiles: dayTiles(doc, date), duties: dayDuties(doc, wk, d) };
+    const free = freeOn(date);
+    // an schulfreien Tagen nur Stunden zeigen, in denen schon etwas steht
+    const tiles = dayTiles(doc, date).filter((t) => !free || hasContent(t.slot.lesson));
+    return { d, date, tiles, duties: free ? {} : dayDuties(doc, wk, d) };
   });
 
   if (!selectedDay || selectedDay.wk !== wk) {
@@ -26,7 +34,7 @@ export function renderWeek(root, wk) {
   for (const day of days) for (const t of day.tiles) {
     if (t.slot.lesson?.entfaellt) continue;
     total++;
-    if (hasContent(t.slot.lesson)) planned++;
+    if (t.slot.lesson?.fertig) planned++;
   }
 
   const abBtn = (v) => h('button', {
@@ -42,12 +50,13 @@ export function renderWeek(root, wk) {
         h('div', { class: 'seg', role: 'group', 'aria-label': 'A- oder B-Woche' }, abBtn('A'), abBtn('B')),
         h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: meta.ferien, onchange: (e) => store.setWeek(wk, { ferien: e.target.checked }, { render: true }) }), 'Ferien'),
       ),
-      h('div', { class: 'muted small' }, meta.ferien ? 'Ferienwoche' : `${planned} von ${total} Stunden geplant`),
+      h('div', { class: 'muted small row gap12 wrap' }, meta.ferien ? h('span', null, 'Ferienwoche') : total ? h('span', { title: 'Stunden, die du als fertig geplant abgehakt hast' }, `✓ ${planned} von ${total}`) : null, feature('countdown') ? countdownLine(todayStr) : null),
     ),
     h('a', { class: 'icon-btn', href: `#/woche/${shiftWeek(wk, 1)}`, 'aria-label': 'Nächste Woche' }, '›'),
     weekKey(new Date()) !== wk ? h('a', { class: 'btn ghost small', href: `#/woche/${weekKey(new Date())}` }, 'Heute') : null,
     h('div', { class: 'grow' }),
-    h('button', { class: 'btn ghost small', onclick: openTileDialog }, 'Kachel anpassen'),
+    feature('termine') ? h('button', { class: 'btn ghost small', onclick: () => openEventDialog(days.find((x) => x.date === todayStr)?.date || days[0].date) }, '+ Termin') : null,
+    h('button', { class: 'btn ghost small hide-mobile', onclick: openTileDialog }, 'Kachel anpassen'),
   );
 
   let body;
@@ -92,9 +101,10 @@ function desktopGrid(wk, days, meta, todayStr) {
   const doc = store.doc;
   const { vis, hidden } = visibleSlots(doc, days);
   const rowOf = {};
-  const rows = ['30px'];
+  const ev = feature('termine');
+  const rows = ev ? ['30px', 'minmax(26px, auto)'] : ['30px'];
   vis.forEach((t, i) => {
-    rowOf[t.type === 'lesson' ? t.no : t.id] = i + 2;
+    rowOf[t.type === 'lesson' ? t.no : t.id] = i + (ev ? 3 : 2);
     rows.push(t.type === 'lesson' ? 'minmax(var(--rowh), auto)' : 'minmax(30px, auto)');
   });
   const grid = h('div', { class: 'week-grid', style: { 'grid-template-rows': rows.join(' ') } });
@@ -104,7 +114,14 @@ function desktopGrid(wk, days, meta, todayStr) {
     return el;
   };
 
-  // Kopfzeile und Zeitspalte
+  // Kopfzeile, Termine und Zeitspalte
+  if (ev) {
+    grid.appendChild(at(h('div', { class: 'events-label' }, 'Termine'), 1, 2));
+    days.forEach(({ d, date }) => {
+      grid.appendChild(at(h('div', { class: 'events-cell' }, freeChip(date), eventList(date),
+        h('button', { class: 'event-add', 'aria-label': `Termin am ${DAYS_LONG[d - 1]} eintragen`, onclick: () => openEventDialog(date) }, '+ Termin')), d + 1, 2));
+    });
+  }
   days.forEach(({ d, date }) => {
     const today = date === todayStr;
     grid.appendChild(at(h('div', { class: 'day-head' + (today ? ' today' : '') }, `${DAYS[d - 1].toUpperCase()} ${fmtDM(addDays(mondayOf(wk), d - 1))}${today ? ' · heute' : ''}`), d + 1, 1));
@@ -167,7 +184,8 @@ function desktopGrid(wk, days, meta, todayStr) {
     hidden ? h('button', { class: 'link-btn', onclick: () => { showAll = true; store.emit({ local: true }); } }, `${hidden[0]}.–${hidden[1]}. Stunde einblenden (leer)`) : null,
     showAll ? h('button', { class: 'link-btn', onclick: () => { showAll = false; store.emit({ local: true }); } }, 'Leere späte Stunden ausblenden') : null,
   );
-  return h('div', { class: 'desktop-only' }, h('div', { class: 'grid-scroll' }, grid), foot);
+  const side = h('div', { class: 'week-side stack gap14' }, todoPanel(wk), feature('ideen') ? ideasPanel(wk) : null, feature('memos') ? memoPanel() : null);
+  return h('div', { class: 'desktop-only' }, h('div', { class: 'week-cols' }, h('div', { class: 'grid-scroll grow' }, grid), side), foot);
 }
 
 function dropLesson(entry, targetKey) {
@@ -191,10 +209,10 @@ function joinWithNext(slot, date) {
   const second = store.doc.lessons[`${date}_${n}`];
   const patch = { joinNext: true, split: false };
   if (second && !second.deleted && hasContent(second)) {
-    if (!confirm('Die zweite Stunde ist schon geplant. Ihr Thema und ihre Notizen werden an die Notizen der ersten Stunde angehängt. Verbinden?')) return;
-    const add = [second.thema, second.notizen].filter(Boolean).join('\n');
-    const cur = store.doc.lessons[slot.key]?.notizen || '';
-    patch.notizen = [cur, add].filter(Boolean).join('\n');
+    if (!confirm('Die zweite Stunde ist schon geplant. Ihr Thema und ihre Notizen werden an die erste Stunde angehängt. Verbinden?')) return;
+    const cur = store.doc.lessons[slot.key] || {};
+    patch.kurz = [cur.kurz, second.thema, second.kurz].filter(Boolean).join('\n');
+    if (second.notizen) patch.notizen = [cur.notizen, second.notizen].filter(Boolean).join('\n');
   }
   store.editSlot(slot, patch, { render: true });
 }
@@ -222,22 +240,16 @@ function mobileList(root, wk, days, todayStr) {
     if (e) items.push(lessonTile(e, { today: day.date === todayStr, mobile: true }));
   }
   const list = h('div', { class: 'day-list' },
+    freeChip(day.date),
+    feature('termine') ? eventList(day.date) : null,
     items.length ? items : h('p', { class: 'muted' }, 'Keine Stunden an diesem Tag.'),
     h('button', { class: 'link-btn', onclick: () => openExtraDialog(day.date, null) }, '+ Zusatzstunde an diesem Tag'),
     h('button', { class: 'link-btn', onclick: () => openDutyPicker(wk, day.d) }, '+ Pausenaufsicht an diesem Tag'),
   );
-  return h('div', { class: 'mobile-only' }, tabs, list);
+  return h('div', { class: 'mobile-only' }, tabs, list, h('div', { class: 'week-side stack gap14' }, todoPanel(wk), feature('ideen') ? ideasPanel(wk, { mobile: true }) : null, feature('memos') ? memoPanel() : null));
 }
 
 // ── Dialoge ──
-
-export function dialog(title, ...content) {
-  const dlg = h('dialog', { class: 'dialog' }, h('form', { method: 'dialog', class: 'stack gap12' }, h('h2', null, title), ...content));
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.appendChild(dlg);
-  dlg.showModal();
-  return dlg;
-}
 
 function openExtraDialog(date, period) {
   const subjects = store.subjectList();
@@ -307,9 +319,18 @@ export function tileOptions(onChange = () => {}) {
   const chk = (key, text) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: t[key], onchange: (e) => { store.setTile({ [key]: e.target.checked }); onChange(); } }), text);
   return h('div', { class: 'stack gap10' },
     chk('thema', 'Thema'),
-    h('div', { class: 'row gap8 wrap' }, chk('notizen', 'Notizen'),
+    h('div', { class: 'row gap8 wrap' }, chk('notizen', 'Kurznotiz'),
       h('label', { class: 'row gap6 small muted' }, 'Zeilen',
         h('input', { class: 'tiny', type: 'number', min: 1, max: 8, value: t.zeilen, onchange: (e) => { store.setTile({ zeilen: Math.max(1, Math.min(8, Number(e.target.value) || 3)) }); onChange(); } }))),
+    h('div', { class: 'stack gap6 tile-opt-prev' },
+      h('span', null, '↩ Notizen nach der letzten Stunde dieser Klasse'),
+      h('div', { class: 'row gap8 wrap' },
+        h('label', { class: 'row gap6 small muted' }, 'Zeilen',
+          h('input', { class: 'tiny', type: 'number', min: 0, max: 8, value: t.letzteZeilen ?? 2, 'aria-label': 'Zeilen für Notizen der letzten Stunde (0 = aus)', onchange: (e) => { store.setTile({ letzteZeilen: Math.max(0, Math.min(8, Number(e.target.value) || 0)) }); onChange(); } })),
+        h('select', { class: 'small-select', 'aria-label': 'Wie lange anzeigen', onchange: (e) => { store.setTile({ letzteBis: e.target.value }); onChange(); } },
+          h('option', { value: 'fertig', selected: t.letzteBis !== 'immer' }, 'bis ✓ fertig geplant'),
+          h('option', { value: 'immer', selected: t.letzteBis === 'immer' }, 'immer zeigen'))),
+      h('span', { class: 'muted small' }, '0 Zeilen = nicht auf der Kachel zeigen')),
     chk('raum', 'Raum'),
     chk('material', 'Material'),
     chk('symbole', 'Symbole für Links, Anhänge, Hausübung'),
@@ -324,3 +345,25 @@ function openTileDialog() {
 }
 
 export { subjectLabel, klassLabel, templateFor };
+
+// ── Offene To-dos (bleiben, bis sie abgehakt sind) ──
+
+export function todoPanel(wk, { title = 'To-dos' } = {}) {
+  if (!feature('todos')) return null;
+  const items = openTodoList(store.doc);
+  if (!items.length) return null;
+  const today = ymd(new Date());
+  const open = items.filter((x) => !x.todo.done).length;
+  const row = ({ key, lesson, todo }) => {
+    const [date, p] = key.split('_');
+    const d = new Date(date + 'T12:00');
+    const late = !todo.done && date < today;
+    const where = `${DAYS[(d.getDay() || 7) - 1] || ''} ${fmtDM(d)} ${p}. · ${subjectLabel(lesson.subject)} ${klassLabel(lesson.klass)}`.trim();
+    return h('div', { class: 'todo-row' + (todo.done ? ' done' : '') + (late ? ' late' : '') },
+      h('input', { type: 'checkbox', checked: todo.done, 'aria-label': `${todo.text} erledigt`, onchange: (e) => { setTodo(key, todo.id, { done: e.target.checked }); store.emit({ local: true }); } }),
+      h('div', { class: 'stack' }, h('span', { class: 'todo-text' }, todo.text), h('a', { class: 'muted small', href: `#/stunde/${date}/${p}` }, late ? `überfällig · ${where}` : where)));
+  };
+  return h('aside', { class: 'todo-panel panel stack gap10' },
+    h('div', { class: 'row gap8 baseline' }, h('h2', null, title), h('span', { class: 'muted small' }, open ? `${open} offen` : 'alles erledigt')),
+    items.map(row));
+}
