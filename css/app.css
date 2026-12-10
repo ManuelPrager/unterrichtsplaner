@@ -866,3 +866,35 @@ a.watch-row:hover { text-decoration: underline; }
 .on-what > div { font-weight: 500; }
 @media (max-width: 600px) { .on-row { grid-template-columns: 1fr; } }
 .on-row .warn, .dialog p.warn { color: var(--danger); }
+
+/* Ideen (2.8) */
+.idea-card { border: 1px solid var(--notice-line); background: var(--notice); border-radius: 10px; }
+.idea-card.s-eingeplant { background: var(--card); border-color: var(--accent); }
+.idea-card.s-umgesetzt { background: var(--side); border-color: var(--line); opacity: .8; }
+.idea-card > summary { list-style: none; display: flex; align-items: flex-start; gap: 6px; padding: 8px 10px; cursor: pointer; }
+.idea-head { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.idea-card > summary::-webkit-details-marker { display: none; }
+.idea-card > summary::after { content: '▸'; color: var(--muted); transition: transform .15s; }
+.idea-card[open] > summary::after { transform: rotate(90deg); }
+.idea-title { font-weight: 600; font-size: 14.5px; }
+.idea-tags { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.idea-st { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--side); color: var(--ink2); }
+.idea-st.s-eingeplant { color: var(--accent); }
+.idea-more { padding: 0 10px 10px 34px; }
+.idea-more .pre, .idea-list .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.star { border: 0; background: none; font-size: 17px; line-height: 1; padding: 0 2px; color: var(--muted); cursor: pointer; }
+.star.on { color: #d79b00; }
+.ideas-page .idea-list { max-width: 820px; }
+.ideas-box .idea-more { padding-left: 10px; }
+.adopt-target { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--side); display: grid; gap: 4px; }
+.adopt-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.adopt-opt.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--card)); }
+.adopt-opt input { margin-top: 3px; }
+.now-btn { white-space: nowrap; }
+.nb-setup { border-style: dashed; }
+@media (max-width: 760px) {
+  .nav a[data-nav="vorlage"] { display: none; }
+  .now-btn { padding: 6px 10px; }
+}
+.adopt-opt input[type=radio] { width: 18px; height: 18px; min-height: 0; padding: 0; flex: none; margin: 2px 0 0; accent-color: var(--accent); }
+.adopt-opt > span { flex: 1; text-align: left; }
