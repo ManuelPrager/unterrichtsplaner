@@ -7,6 +7,7 @@
 
 import { now, uid, SUBJECT_COLORS, CLASS_COLORS } from './util.js';
 import { mondayOf, addDays, ymd, weekKey, parseYmd, weekday, shiftWeek } from './dates.js';
+import { DEFAULT_FERIEN } from './ferien.js';
 
 export const DEFAULT_REFLECTION = [
   { id: 'zeit', label: 'Zeitplanung', type: 'choice', options: ['zu knapp', 'passte', 'zu viel Zeit'] },
@@ -52,7 +53,13 @@ export const DEFAULT_SUS = { fairWeeks: 3, fwFrist1: '', fwFrist2: '' };
 // assessments: Leistungsfeststellungen { id, klass, subject, title, date, kind, mode: 'note' | 'punkte', max, results: { schülerId: Wert } }
 // talks:       Frühwarnung / Gespräch { id, student, kind: 'fw' | 'talk', date, subject, reason, informed, offer, with, topic, agreed, followUp, followText, followDone }
 // grades:      Schlüssel "klasse|fach|zeitraum|schüler" → { note, ma } (eigene Note, händische Mitarbeitsnote)
-const MAPS = ['subjects', 'classes', 'weeks', 'lessons', 'events', 'students', 'notes', 'ideas', 'mitarbeit', 'assessments', 'memos', 'talks', 'grades'];
+// plans:       Jahresplan / Bildungsplan / Themenpool { id, kind: 'fahrplan' | 'bildung' | 'pool', title, classes, subjects, … }
+//              fahrplan: items [{ id, n, subject, title, details, hint, links, tags, pin, orig, refs }], original (eingefroren),
+//                        unit 'tile' | 'period', sync { klasse: { fach: { item, date } } }, skips { klasse: [itemIds] }
+//              bildung:  stufe, topics [{ id, title, bullets [{ id, text, note }], material, links, codes [{ code, dim }] }], codeTitles, checks { klasse: { bulletId: true | false } }
+//              pool:     goal, goalDate, items [{ id, title, details, feedback, status: 'idee' | 'geplant' | 'gemacht', usedIn, links }]
+// Stunden (lessons) können verweisen: planItem (Punkt im Jahresplan), planOff (außerplanmäßig), poolItem
+const MAPS = ['subjects', 'classes', 'weeks', 'lessons', 'events', 'students', 'notes', 'ideas', 'mitarbeit', 'assessments', 'memos', 'talks', 'grades', 'plans'];
 const BLOCKS = ['settings', 'template'];
 
 export function emptyDoc() {
@@ -66,7 +73,7 @@ export function emptyDoc() {
     weeks: {},
     lessons: {},
     events: {}, // Termine: { id, date, time, title, ort, kind: 't' | 's' | 'a' }
-    students: {}, notes: {}, ideas: {}, mitarbeit: {}, assessments: {}, memos: {}, talks: {}, grades: {},
+    students: {}, notes: {}, ideas: {}, mitarbeit: {}, assessments: {}, memos: {}, talks: {}, grades: {}, plans: {},
   };
 }
 
@@ -114,7 +121,7 @@ export function normalize(doc) {
 
 // ── Store ───────────────────────────────────────────────────
 
-const KEYS = { own: 'planer.data', demo: 'planer.demo8' };
+const KEYS = { own: 'planer.data', demo: 'planer.demo9' };
 
 class Store {
   constructor() {
@@ -134,7 +141,7 @@ class Store {
       } catch (e) { console.warn('Lokale Daten unlesbar', e); }
     }
     if (mode === 'demo') {
-      for (const k of ['planer.demo', 'planer.demo2', 'planer.demo3', 'planer.demo4', 'planer.demo5', 'planer.demo6', 'planer.demo7']) localStorage.removeItem(k); // alte Demos
+      for (const k of ['planer.demo', 'planer.demo2', 'planer.demo3', 'planer.demo4', 'planer.demo5', 'planer.demo6', 'planer.demo7', 'planer.demo8']) localStorage.removeItem(k); // alte Demos
       if (!localStorage.getItem(KEYS.demo)) { this.doc = demoDoc(); this.persist(); }
     }
   }
@@ -154,11 +161,13 @@ class Store {
   // Stand von außen (OneDrive) übernehmen
   replace(doc, info = { remote: true }) {
     this.doc = normalize(doc);
+    this.rev = (this.rev || 0) + 1;
     this.persist();
     this.emit(info);
   }
 
   changed(opts = {}) {
+    this.rev = (this.rev || 0) + 1;
     this.persist();
     this.onLocalChange?.();
     if (opts.render) this.emit({ local: true });
@@ -605,6 +614,51 @@ function demoDoc() {
   d.talks.t1 = { id: 't1', student: 's-1a-1', kind: 'fw', date: ymd(addDays(mon, -7)), subject: 'inf', reason: 'Test 4, zwei Abgaben fehlen', informed: true, offer: 'angenommen', updatedAt: t };
   d.talks.t2 = { id: 't2', student: 's-1a-1', kind: 'talk', date: ymd(addDays(mon, -4)), with: 'Mutter, KV', how: 'persönlich', reason: 'Frühwarnung Informatik', topic: 'Abgaben fehlen, im Unterricht oft abgelenkt', agreed: 'Abgaben nachreichen · Sitzplatz vorne', followUp: ymd(addDays(mon, 3)), followText: 'Abgaben nachgereicht?', updatedAt: t };
   d.talks.t3 = { id: 't3', student: 's-1a-4', kind: 'fw', date: ymd(addDays(mon, 1)), subject: 'inf', reason: 'Projekt 4, viele －', informed: false, updatedAt: t };
+  // Jahresplan (erfunden): 1a DG + INF, ab Schulbeginn
+  const DG = ['Kennenlernen, Regeln im EDV-Saal', 'Anmelden: Schulkonto & Passwort', 'Tastatur und Maus [flex. Schreibtrainer-Slot]', 'Ordner & Dateien anlegen', 'Ordner & Dateien: Übung [Check 1]', 'E-Mail schreiben',
+    'Grundbegriffe: Hardware & Software', 'Grundbegriffe: Eingabe – Verarbeitung – Ausgabe', 'Grundbegriffe: Speicher & Dateigrößen [Check 2]', 'Ergonomie am Arbeitsplatz', 'Puffer / Wiederholung', 'Sichere Passwörter',
+    'Textverarbeitung: Oberfläche', 'Textverarbeitung: Zeichen formatieren', 'Weihnachtskarte gestalten [flex. Schreibtrainer-Slot]', 'Recherche: Suchmaschinen richtig nutzen', 'Recherche: Quellen prüfen [Check 3]', 'Cloud: Dateien teilen',
+    'Safer Internet Day: Passwörter & Konten', 'Cybermobbing erkennen', 'Bilder & Urheberrecht', 'Puffer / Vertiefung', 'Textverarbeitung: Tabellen', 'Textverarbeitung: Bilder einfügen [Check 4]',
+    'Muttertagsgedicht gestalten', 'Präsentieren: Folien gestalten', 'Präsentieren: kurze Präsentation halten', 'Puffer / Vertiefung', 'Jahresrückblick & Feedback'];
+  const INF = ['Kennenlernen, Vorwissen', 'Geräte im Saal: Laptop & Beamer', 'Betriebssystem: Einstellungen', 'Betriebssystem: Apps & Taskleiste', 'Bildgestaltung 1: eigenes Bild', 'Bildgestaltung 2: Collage',
+    'Video: kurzer Erklärfilm 1', 'Video: kurzer Erklärfilm 2', 'Online zusammenarbeiten', 'Coding: Blöcke kennenlernen', 'Scratch: Erste Schritte', 'Scratch: Schleifen',
+    'Weihnachtsstunde: Coding-Adventkalender', 'Puffer / Vertiefung', 'Präsentationsprogramm 1', 'Präsentationsprogramm 2: Animation', 'KI: Was ist das?', 'KI: ausprobieren & hinterfragen',
+    'Smartphone: Fotos übertragen', 'Projekt 1: Idee', 'Projekt 2: Umsetzung', 'Projekt 3: Feinschliff', 'Projekt 4: Präsentation', 'Puffer / Abschluss', 'Letzte Stunde: aufräumen'];
+  const items = [];
+  // ursprüngliche Daten: wöchentlich, Ferien und Feiertage ausgelassen
+  const origDates = (first) => {
+    const out = [];
+    for (let dd = parseYmd(first); out.length < 40; dd = addDays(dd, 7)) { const x = ymd(dd); if (!DEFAULT_FERIEN.some((f) => f.kind !== 'start' && f.from <= x && x <= f.to)) out.push(x); }
+    return out;
+  };
+  const mk = (list, subject, firstDate) => list.forEach((raw, i) => {
+    const check = /\[Check (\d+)\]/.exec(raw);
+    const title = raw.replace(/\s*\[[^\]]*\]/g, '');
+    items.push({ id: `jp-${subject}-${i}`, subject, title, details: '', hint: '', links: [], orig: origDates(firstDate)[i], pin: '',
+      tags: { ...(check ? { check: Number(check[1]) } : {}), ...(/Schreibtrainer/.test(raw) ? { schreib: true } : {}), ...(/Puffer/.test(raw) ? { puffer: true } : {}) }, refs: [] });
+  });
+  mk(DG, 'dg', '2026-09-07'); mk(INF, 'inf', '2026-09-08');
+  items.find((i) => i.title.startsWith('Safer Internet Day')).pin = '2027-02-15';
+  items.sort((a, b) => a.orig.localeCompare(b.orig)).forEach((i, k) => (i.n = k + 1));
+  items.find((i) => i.title === 'Cybermobbing erkennen').refs = [items.find((i) => i.title === 'Smartphone: Fotos übertragen').id];
+  d.plans.jp1 = { id: 'jp1', kind: 'fahrplan', title: '1. Klasse DG + INF', classes: ['1a'], subjects: ['dg', 'inf'], items, original: items.map((i) => ({ id: i.id, n: i.n, subject: i.subject, title: i.title, orig: i.orig })),
+    unit: 'tile', start: '2026-09-07', sync: {}, skips: {}, importedAt: '2026-09-01T08:00:00.000Z', updatedAt: t };
+  d.plans.bp1 = { id: 'bp1', kind: 'bildung', title: 'Bildungsplan 1. Klasse DG', classes: ['1a'], subjects: ['dg'], stufe: 1, checks: {}, updatedAt: t,
+    codeTitles: { '1.1': 'Strukturen und Funktionen digitaler Systeme', '1.2': 'Gesellschaftliche Wechselwirkungen', '1.3': 'Interaktion: Nutzung und Handeln' },
+    topics: [
+      { id: 'bt1', title: 'Grundbegriffe', bullets: [{ id: 'bb1', text: 'Hardware & Software', note: '' }, { id: 'bb2', text: 'Eingabe – Verarbeitung – Ausgabe', note: '' }, { id: 'bb3', text: 'Speicher & Dateigrößen', note: '' }, { id: 'bb4', text: 'Ergonomie', note: '' }], material: 'Arbeitsblätter', links: [], codes: [{ code: '1.1', dim: 'Orientierung' }, { code: '1.1', dim: 'Information' }, { code: '1.3', dim: 'Handeln' }] },
+      { id: 'bt2', title: 'Sicherheit', bullets: [{ id: 'bb5', text: 'Sichere Passwörter', note: '' }, { id: 'bb6', text: 'Cybermobbing', note: '' }, { id: 'bb7', text: 'Bilder & Urheberrecht', note: '' }], material: '', links: [], codes: [{ code: '1.2', dim: 'Orientierung' }, { code: '1.2', dim: 'Kommunikation' }, { code: '1.3', dim: 'Kommunikation' }] },
+      { id: 'bt3', title: 'Textverarbeitung', bullets: [{ id: 'bb8', text: 'Oberfläche', note: '' }, { id: 'bb9', text: 'Zeichen formatieren', note: '' }, { id: 'bb10', text: 'Tabellen', note: '' }, { id: 'bb11', text: 'Bilder einfügen', note: '' }], material: '', links: [], codes: [{ code: '1.3', dim: 'Produktion' }] },
+      { id: 'bt4', title: 'Daten & Recherche', bullets: [{ id: 'bb12', text: 'Ordner & Dateien', note: '' }, { id: 'bb13', text: 'Suchmaschinen', note: '' }, { id: 'bb14', text: 'Cloud', note: '' }], material: '', links: [], codes: [{ code: '1.1', dim: 'Produktion' }, { code: '1.3', dim: 'Information' }] },
+    ] };
+  d.plans.pool1 = { id: 'pool1', kind: 'pool', title: 'Kreativgruppe', classes: ['4ab'], subjects: [], goal: 'Station für den Tag der offenen Tür', goalDate: '2027-03-12', updatedAt: t,
+    items: [
+      { id: 'pi1', title: 'Sticker mit dem Schneideplotter', details: 'eigenes Logo entwerfen', feedback: 'hat allen gefallen', status: 'gemacht', links: [] },
+      { id: 'pi2', title: '3D-Druck: Schlüsselanhänger', details: 'TinkerCAD', feedback: '', status: 'geplant', links: [] },
+      { id: 'pi3', title: 'Pixelart', details: '', feedback: 'eher fad', status: 'gemacht', links: [] },
+      { id: 'pi4', title: 'Comic mit 6 Bildern', details: 'App suchen', feedback: '', status: 'idee', links: [] },
+      { id: 'pi5', title: 'Stop-Motion-Film', details: 'in Dreiergruppen', feedback: '', status: 'idee', links: [] },
+    ] };
   d.memos.m1 = { id: 'm1', text: 'Schlüssel für EDV-Saal 2 zurückgeben', done: false, createdAt: t, updatedAt: t };
   d.memos.m2 = { id: 'm2', text: 'Fachgruppe: Termin für Lehrplan-Abgleich vorschlagen', done: false, createdAt: t, updatedAt: t };
   return d;
