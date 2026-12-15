@@ -126,8 +126,27 @@ export async function syncNow() {
     else setStatus(navigator.onLine ? 'error' : 'offline');
   } finally {
     running = false;
-    if (again) { again = false; setTimeout(syncNow, 300); }
+    if (again) { again = false; queued = true; setTimeout(() => { queued = false; syncNow(); }, 300); }
+    else { firstDone = true; const ws = waiters; waiters = []; ws.forEach((r) => r()); }
   }
+}
+
+let queued = false;
+let waiters = [];
+let firstDone = false;
+const whenIdle = () => (running || queued ? new Promise((r) => waiters.push(r)) : Promise.resolve());
+export const firstSyncDone = () => firstDone;
+
+// Alles sofort speichern und warten, bis es wirklich fertig ist (z. B. vor dem Abmelden).
+// Ergebnis: true = alles in OneDrive
+export async function saveNow(maxMs = 60_000) {
+  if (store.mode === 'demo') return true;
+  document.activeElement?.blur?.(); // offene Eingabe abschließen (löst „change“ aus)
+  await new Promise((r) => setTimeout(r, 50));
+  scheduleSync.cancel();
+  const done = (async () => { await whenIdle(); await syncNow(); await whenIdle(); })();
+  await Promise.race([done, new Promise((r) => setTimeout(r, maxMs))]);
+  return !meta.dirty;
 }
 
 const scheduleSync = debounce(syncNow, 1500);

@@ -2,7 +2,7 @@ import { h, getStart } from './util.js';
 import { isConfigured } from './config.js';
 import { store } from './store.js';
 import { getMode, setMode, initAuth, login, logout, startIdleTimer, currentAccount } from './auth.js';
-import { startSync, onStatus, syncNow, isDirty, syncInfo, loginAgain } from './sync.js';
+import { startSync, onStatus, syncNow, isDirty, syncInfo, loginAgain, saveNow, firstSyncDone } from './sync.js';
 import { dialog } from './views/dialogs.js';
 import { applyTheme, toggleTheme } from './theme.js';
 import { weekKey } from './dates.js';
@@ -50,7 +50,8 @@ async function boot() {
     if (onToday && document.visibilityState === 'visible' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) route();
   }, 60_000);
   if (mode === 'shared') {
-    startIdleTimer(async () => { await syncNow(); await logout(); });
+    // Inaktiv: erst alles speichern; klappt das nicht, angemeldet bleiben (sonst gingen Daten verloren)
+    startIdleTimer(async () => { if (await saveNow()) await logout(); else toast('Noch nicht gespeichert – bitte „Jetzt speichern“ und dann abmelden'); });
     addEventListener('beforeunload', (e) => { if (isDirty()) { syncNow(); e.preventDefault(); e.returnValue = ''; } });
   }
   // Dateien, die daneben fallen gelassen werden, nicht im Browser öffnen
@@ -136,8 +137,30 @@ function openSyncInfo() {
 function renderShell(mode) {
   const syncPill = h('button', { type: 'button', class: 'sync', role: 'status', title: 'Speicherstatus anzeigen', onclick: () => mode !== 'demo' && openSyncInfo() });
   const labels = { idle: '', syncing: 'speichert …', ok: '✓ in OneDrive', pending: 'Änderungen warten', offline: 'offline – wird später gespeichert', error: '⚠ Speichern fehlgeschlagen', login: '⚠ Neu anmelden' };
+  // Hinweis beim ersten Laden (v. a. Schul-PC: dort ist anfangs nichts auf dem Gerät)
+  const banner = h('div', { class: 'load-banner', role: 'status', hidden: true });
+  const isEmpty = () => !Object.keys(store.doc.lessons || {}).length && !Object.keys(store.doc.template?.A || {}).length && !Object.keys(store.doc.template?.B || {}).length;
   if (mode === 'demo') { syncPill.textContent = 'Demo – nur in diesem Browser'; syncPill.className = 'sync demo'; }
-  else onStatus((s) => { syncPill.textContent = labels[s]; syncPill.className = `sync s-${s}`; });
+  else onStatus((s) => {
+    syncPill.textContent = labels[s]; syncPill.className = `sync s-${s}`;
+    const empty = isEmpty();
+    if (empty && !firstSyncDone() && (s === 'syncing' || s === 'idle' || s === 'pending')) {
+      banner.hidden = false; banner.className = 'load-banner';
+      banner.replaceChildren(h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Deine Daten werden aus OneDrive geladen …');
+      document.body.classList.add('loading-data'); // nichts anklicken, bevor die Daten da sind
+      return;
+    }
+    document.body.classList.remove('loading-data');
+    if (empty && (s === 'error' || s === 'login' || s === 'offline')) {
+      const i = syncInfo();
+      banner.hidden = false; banner.className = 'load-banner bad';
+      banner.replaceChildren(
+        h('span', { class: 'grow' }, h('b', null, 'Deine Daten konnten nicht geladen werden. '),
+          s === 'login' ? 'Bitte neu anmelden.' : s === 'offline' ? 'Kein Internet.' : (i.lastError || '')),
+        h('button', { class: 'btn small', onclick: () => syncNow() }, 'Nochmal versuchen'),
+        h('button', { class: 'btn ghost small', onclick: () => loginAgain() }, 'Neu anmelden'));
+    } else banner.hidden = true;
+  });
 
   const nav = h('nav', { class: 'nav', 'aria-label': 'Hauptnavigation' }, NAV.map(([id, label, d]) =>
     h('a', { href: `#/${id}`, 'data-nav': id }, icon(d), h('span', null, label))));
@@ -152,9 +175,15 @@ function renderShell(mode) {
         h('button', { class: 'btn small now-btn', title: 'Direkt in die aktuelle (oder nächste) Stunde', onclick: goNow }, '▶ Jetzt'),
         syncPill,
         mode === 'shared' ? h('span', { class: 'badge' }, 'Schul-PC') : null,
-        mode === 'shared' ? h('button', { class: 'btn ghost small', onclick: async () => { await syncNow(); await logout(); } }, 'Abmelden') : null,
+        mode === 'shared' ? h('button', { class: 'btn ghost small', onclick: async (e) => {
+          const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'speichert …';
+          const ok = await saveNow();
+          if (!ok && !confirm('Noch nicht alles ist in OneDrive gespeichert. Trotzdem abmelden? Dann gehen die letzten Änderungen verloren.')) { btn.disabled = false; btn.textContent = 'Abmelden'; return; }
+          await logout();
+        } }, 'Abmelden') : null,
         h('button', { class: 'icon-btn', 'aria-label': 'Hell/Dunkel umschalten', onclick: toggleTheme }, icon(MOON)),
       ),
+      banner,
       main,
     ),
   );
@@ -220,12 +249,29 @@ function route() {
   route.last = raw;
 }
 
+// Häufige Anmeldefehler verständlich erklären
+function loginHelp(msg) {
+  const code = (/AADSTS(\d+)/.exec(msg) || [])[1];
+  const text = {
+    50011: 'Die Adresse passt nicht zur App-Registrierung. Öffne den Planer genau über die gewohnte Adresse (ohne „index.html“ am Ende).',
+    50020: 'Dieses Konto gehört nicht zur Schule. Bitte mit dem Schulkonto anmelden.',
+    700016: 'Die App ist in diesem Microsoft-Konto nicht registriert. Bitte mit dem Schulkonto anmelden.',
+    65001: 'Die App ist für dein Konto noch nicht freigegeben. Bitte einmal am eigenen Gerät anmelden und zustimmen – oder die Schul-IT um Freigabe bitten.',
+    90094: 'Die Schul-IT muss die App einmal freigeben (Administratorzustimmung).',
+    90095: 'Die Schul-IT muss die App einmal freigeben (Administratorzustimmung).',
+    53003: 'Eine Richtlinie der Schule blockiert die Anmeldung auf diesem Gerät. Das kann nur die Schul-IT ändern.',
+    53000: 'Dieses Gerät erfüllt die Vorgaben der Schule nicht (verwaltetes Gerät nötig). Das kann nur die Schul-IT ändern.',
+  }[code];
+  return h('p', null, text || 'Die Anmeldung hat nicht geklappt. Bitte „Neu starten“ und noch einmal anmelden. Klappt es weiterhin nicht, schick einen Screenshot dieser Seite.');
+}
+
 // Start (am Ende, damit alle Konstanten oben schon definiert sind)
 applyTheme();
 boot().catch((e) => {
   console.error(e);
   app.replaceChildren(h('div', { class: 'start-screen' }, h('div', { class: 'start-card stack gap12' },
     h('h1', null, 'Da ist etwas schiefgelaufen'),
-    h('p', { class: 'muted' }, String(e.message || e)),
-    h('button', { class: 'btn', onclick: () => { setMode(null); location.hash = ''; location.reload(); } }, 'Neu starten'))));
+    loginHelp(String(e?.errorMessage || e?.message || e)),
+    h('details', { class: 'small muted' }, h('summary', null, 'Technische Meldung'), h('p', null, String(e?.errorCode || ''), ' ', String(e?.message || e))),
+    h('button', { class: 'btn', onclick: () => { setMode(null); sessionStorage.clear(); location.hash = ''; location.replace(location.pathname.replace(/index\.html$/, '')); } }, 'Neu starten'))));
 });

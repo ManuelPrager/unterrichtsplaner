@@ -24,7 +24,8 @@ export function setMode(mode) {
 export async function initAuth(mode) {
   if (mode === 'demo' || !isConfigured()) return null;
   if (!window.msal) throw new Error('Anmeldebibliothek nicht geladen');
-  const redirectUri = location.origin + location.pathname;
+  // Immer dieselbe Adresse (ohne „index.html“), sonst lehnt Microsoft die Anmeldung ab
+  const redirectUri = location.origin + location.pathname.replace(/index\.html$/, '');
   pca = new window.msal.PublicClientApplication({
     auth: {
       clientId: CONFIG.clientId,
