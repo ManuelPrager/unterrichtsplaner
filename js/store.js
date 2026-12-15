@@ -41,7 +41,9 @@ export const DEFAULT_TILE = { thema: true, notizen: true, zeilen: 3, raum: true,
 //              bildung:  stufe, topics [{ id, title, bullets [{ id, text, note }], material, links, codes [{ code, dim }] }], codeTitles, checks { klasse: { bulletId: true | false } }
 //              pool:     goal, goalDate, items [{ id, title, details, feedback, status: 'idee' | 'geplant' | 'gemacht', usedIn, links }]
 // Stunden (lessons) können verweisen: planItem (Punkt im Jahresplan), planOff (außerplanmäßig), poolItem
-const MAPS = ['subjects', 'classes', 'weeks', 'lessons', 'events', 'ideas', 'memos', 'plans'];
+// susNotes:    Notizen zu Schüler:innen – nur mit Kürzel (klass, kid, date, lessonKey, text, tone '+' | '-' | '')
+//              Kürzel stehen bei der Klasse: classes[id].kids = ['MaHu', …]
+const MAPS = ['subjects', 'classes', 'weeks', 'lessons', 'events', 'ideas', 'memos', 'plans', 'susNotes'];
 // Früher (2.5): Daten zu Schüler:innen – werden beim Laden entfernt und aus OneDrive gelöscht
 export const SUS_KEYS = ['students', 'notes', 'mitarbeit', 'assessments', 'talks', 'grades'];
 export const hasSusData = (raw) => Boolean(raw && (SUS_KEYS.some((k) => raw[k] && Object.keys(raw[k]).length) || raw.settings?.noteCats || raw.settings?.sus || raw.settings?.grading));
@@ -58,7 +60,7 @@ export function emptyDoc() {
     weeks: {},
     lessons: {},
     events: {}, // Termine: { id, date, time, title, ort, kind: 't' | 's' | 'a' }
-    ideas: {}, memos: {}, plans: {},
+    ideas: {}, memos: {}, plans: {}, susNotes: {},
   };
 }
 
@@ -234,6 +236,13 @@ class Store {
     this.doc.events[id] = { ...this.doc.events[id], ...e, id, updatedAt: now() };
     this.changed(opts);
     return id;
+  }
+
+  // SuS-Notiz endgültig löschen: vom Eintrag bleibt nur die ID (kein Text, kein Kürzel)
+  deleteSusNotes(ids, opts) {
+    const t = now();
+    for (const id of ids) this.doc.susNotes[id] = { id, deleted: true, updatedAt: t };
+    this.changed(opts);
   }
 
   // Beim ersten Bearbeiten Fach/Klasse aus der Vorlage festhalten

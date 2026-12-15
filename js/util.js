@@ -30,6 +30,9 @@ function append(el, children) {
 // Inhalt ersetzen (überspringt null/false wie h())
 export function setKids(el, ...children) { el.replaceChildren(); append(el, children); return el; }
 
+// Version der App (bei jedem Update erhöhen)
+export const VERSION = '2.11';
+
 export const uid = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 

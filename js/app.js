@@ -13,10 +13,13 @@ import { renderSettings } from './views/settings.js';
 import { renderToday } from './views/today.js';
 import { renderJahresplan, maybeYearEnd } from './views/jahresplan.js';
 import { renderIdeas } from './views/ideas.js';
+import { renderSus } from './views/sus.js';
+import { openSearch } from './views/search.js';
+import { feature } from './views/layout.js';
 import { dayTiles, slotTime } from './store.js';
 import { ymd, parseYmd } from './dates.js';
 import { isSchoolDay } from './ferien.js';
-import { toast } from './util.js';
+import { toast, VERSION } from './util.js';
 
 const app = document.getElementById('app');
 let main;
@@ -37,6 +40,10 @@ async function boot() {
   renderShell(mode);
   addEventListener('hashchange', route);
   route();
+  // Suche: Strg+K (Mac: ⌘K)
+  addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
+  });
   store.subscribe((info) => {
     // Fremde Änderung: neu zeichnen, außer man tippt gerade
     if (info.remote && main.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -57,6 +64,12 @@ async function boot() {
   // Dateien, die daneben fallen gelassen werden, nicht im Browser öffnen
   for (const ev of ['dragover', 'drop']) addEventListener(ev, (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js');
+  // Nach einem Update kurz Bescheid geben
+  try {
+    const last = localStorage.getItem('planer.version');
+    if (last && last !== VERSION) setTimeout(() => toast(`Aktualisiert auf Version ${VERSION}`), 800);
+    localStorage.setItem('planer.version', VERSION);
+  } catch { /* egal */ }
 }
 
 // ── Start & Anmeldung ───────────────────────────────────────
@@ -101,6 +114,7 @@ const NAV = [
   ['woche', 'Woche', 'M3 5h18v15H3zM3 10h18M8 3v4M16 3v4'],
   ['jahresplan', 'Jahresplan', 'M4 19V5M4 19h16M8 15l3-4 3 2 5-6M17 7h2v2'],
   ['ideen', 'Ideen', 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z'],
+  ['sus', 'SuS', 'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM21 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8'],
   ['vorlage', 'Vorlage A/B', 'M4 4h16v16H4zM4 9h16M4 14h16M9 4v16M14 4v16'],
   ['einstellungen', 'Einstellungen', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
 ];
@@ -114,6 +128,7 @@ const icon = (d) => {
   return svg;
 };
 
+const SEARCH = 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5';
 const MOON = 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z';
 
 function openSyncInfo() {
@@ -163,7 +178,7 @@ function renderShell(mode) {
   });
 
   const nav = h('nav', { class: 'nav', 'aria-label': 'Hauptnavigation' }, NAV.map(([id, label, d]) =>
-    h('a', { href: `#/${id}`, 'data-nav': id }, icon(d), h('span', null, label))));
+    h('a', { href: `#/${id}`, 'data-nav': id, title: label }, icon(d), h('span', { class: 'lbl-long' }, label), h('span', { class: 'lbl-short' }, { einstellungen: 'Optionen', jahresplan: 'Jahr' }[id] || label))));
 
   main = h('main', { id: 'main' });
   app.replaceChildren(
@@ -172,6 +187,7 @@ function renderShell(mode) {
         h('a', { class: 'brand', href: '#/woche' }, h('span', { class: 'logo sm', 'aria-hidden': 'true' }), 'Mein Planer'),
         nav,
         h('div', { class: 'grow' }),
+        h('button', { class: 'icon-btn search-btn', 'aria-label': 'Suchen (Strg+K)', title: 'Suchen (Strg+K)', onclick: () => openSearch() }, icon(SEARCH)),
         h('button', { class: 'btn small now-btn', title: 'Direkt in die aktuelle (oder nächste) Stunde', onclick: goNow }, '▶ Jetzt'),
         syncPill,
         mode === 'shared' ? h('span', { class: 'badge' }, 'Schul-PC') : null,
@@ -228,6 +244,7 @@ function route() {
   const active = view === 'stunde' ? 'woche' : view || getStart();
   for (const el of document.querySelectorAll('[data-nav]')) {
     el.classList.toggle('on', el.dataset.nav === active);
+    if (el.dataset.nav === 'sus') el.hidden = !feature('susnotizen');
   }
   const scrollY = window.scrollY;
   switch (view) {
@@ -237,6 +254,7 @@ function route() {
     case 'heute': renderToday(main); break;
     case 'jahresplan': renderJahresplan(main, a, b, c); break;
     case 'ideen': renderIdeas(main); break;
+    case 'sus': renderSus(main, a); break;
     case 'woche':
       if (a && /^\d{4}-W\d{2}$/.test(a)) { rememberWeek(a); renderWeek(main, a); break; }
     // fallthrough
