@@ -1,6 +1,6 @@
 // Service Worker: speichert NUR den App-Code für den Offline-Start.
 // Daten (OneDrive, Anmeldung) werden hier nie zwischengespeichert.
-const CACHE = 'planer-v13';
+const CACHE = 'planer-v15';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './vendor/msal-browser.min.js',

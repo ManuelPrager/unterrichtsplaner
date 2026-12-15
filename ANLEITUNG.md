@@ -119,6 +119,26 @@ Im Update-ZIP ist `js/config.js` absichtlich **nicht** enthalten – du kannst a
 - Links (Web, OneNote, andere Stunden) und Dateianhänge (landen in deinem OneDrive unter Apps → Anhänge)
 - Reflexion kurz und eingeklappt; „Für nächstes Mal“ erscheint bei der nächsten Stunde dieser Klasse
 
+### Version 2.10 – ruhiger, Kachel antippen
+
+- **Kachel antippen öffnet die Stunde.** In Thema und Notiz kannst du weiterhin direkt auf der Kachel schreiben. Am Kopf der Kachel ziehst du sie wie bisher woanders hin.
+- **Weniger Text:** keine Erklärungen neben den Feldern und keine Beispiele mehr in leeren Feldern.
+- **Rechte Spalte:** oben Links & Anhänge, dann Ideen und „Nach der Stunde“.
+  - Ganz unten steht der Jahresplan, zugeklappt. Das Plan-Thema steht trotzdem im Kopf.
+- **Jahresplan in der Stunde:** ein Knopf „Als Thema übernehmen“. Alles andere liegt unter „Mehr …“.
+- Wer die Reihenfolge schon selbst angepasst hat, behält seine linke Spalte. Rechts wird einmalig neu sortiert.
+
+### Version 2.9.1 – Stunden lassen sich wieder umstellen
+
+- **Fehler behoben:** Hatte eine Stunde schon einen Eintrag (Thema, ✓ usw.), blieb sie auf dem alten Fach/der alten Klasse stehen – auch wenn die Vorlage geändert wurde.
+  - Leere Stunden folgen jetzt immer der Vorlage.
+  - Änderst du die Vorlage, ziehen geplante Stunden **ab heute** mit. Vergangene bleiben, wie sie waren.
+- **„✎ Fach/Klasse ändern …“** in jeder Stunde: nur für diese eine Stunde, auf Wunsch gleich als Doppelstunde mit der nächsten Stunde.
+- **Hinweis in der Stunde**, wenn sie vom Stundenplan abweicht, mit „Auf … umstellen“.
+  - Wird sie dadurch zur 2. Hälfte einer Doppelstunde, wandert ihr Inhalt in die 1. Stunde. Es geht nichts verloren.
+- **Vorlage A/B:** Oben stehen alle geplanten Stunden, die nicht mehr zum Stundenplan passen, mit „Alle laut Vorlage umstellen“.
+  - Beim Bearbeiten eines Feldes siehst du, was in der anderen Woche (A/B) an dieser Stelle steht.
+
 ### Version 2.9 – Speichern abgesichert, Thema auf der Kachel, Farben, Blättern
 
 - **Speichern:** „speichert …“ kann nicht mehr hängen bleiben. Antwortet OneDrive oder die Anmeldung nicht, kommt nach spätestens 25–90 Sekunden „⚠ Speichern fehlgeschlagen“ und ein neuer Versuch.
