@@ -30,14 +30,21 @@ export const DEFAULT_LAYOUT = {
   side: ['plan', 'after', 'links', 'ideen'],
   hidden: [],
   fold: { ablauf: 'auto', ideen: 'auto' },
+  colors: { after: 'orange' },
 };
+
+// Farben zum Hervorheben einzelner Felder in der Detailansicht
+export const HL_COLORS = [
+  ['', 'keine'], ['orange', 'Orange'], ['gelb', 'Gelb'], ['gruen', 'Grün'], ['blau', 'Blau'], ['lila', 'Lila'], ['rot', 'Rot'], ['grau', 'Grau'],
+];
+export const colorOf = (layout, id) => layout.colors?.[id] || '';
 
 // Stand aus den Einstellungen, ergänzt um neue / bereinigt um unbekannte Bausteine
 export function getLayout(doc = store.doc) {
   const raw = doc.settings.lessonLayout || DEFAULT_LAYOUT;
   const seen = new Set();
   const clean = (list) => (Array.isArray(list) ? list : []).filter((id) => BLOCKS[id] && !seen.has(id) && seen.add(id));
-  const out = { main: clean(raw.main), side: clean(raw.side), hidden: [], fold: { ...DEFAULT_LAYOUT.fold } };
+  const out = { main: clean(raw.main), side: clean(raw.side), hidden: clean(raw.hidden), fold: { ...DEFAULT_LAYOUT.fold, ...(raw.fold || {}) }, colors: { ...DEFAULT_LAYOUT.colors, ...(raw.colors || {}) } };
   for (const id of Object.keys(BLOCKS)) {
     if (seen.has(id)) continue;
     if (id === 'plan') out.side.unshift(id); // neu: oben rechts

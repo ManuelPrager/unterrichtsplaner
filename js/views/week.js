@@ -318,7 +318,7 @@ export function tileOptions(onChange = () => {}) {
   const t = store.doc.settings.tile;
   const chk = (key, text) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: t[key], onchange: (e) => { store.setTile({ [key]: e.target.checked }); onChange(); } }), text);
   return h('div', { class: 'stack gap10' },
-    chk('thema', 'Thema'),
+    h('p', { class: 'muted small' }, 'Das Thema steht immer auf der Kachel.'),
     h('div', { class: 'row gap8 wrap' }, chk('notizen', 'Kurznotiz'),
       h('label', { class: 'row gap6 small muted' }, 'Zeilen',
         h('input', { class: 'tiny', type: 'number', min: 1, max: 8, value: t.zeilen, onchange: (e) => { store.setTile({ zeilen: Math.max(1, Math.min(8, Number(e.target.value) || 3)) }); onChange(); } }))),

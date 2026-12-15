@@ -6,8 +6,9 @@ import { dialog } from './dialogs.js';
 import { deleteFile, attachFiles, fileDropZone } from '../files.js';
 import { makeDraggable } from '../drag.js';
 import { lessonIdeasSection, ideaList, fitsSlot, ideaStatus } from './ideas.js';
-import { BLOCKS, getLayout, saveLayout, foldOf, moveBlock, blockAvailable } from './layout.js';
+import { BLOCKS, getLayout, saveLayout, foldOf, moveBlock, blockAvailable, HL_COLORS, colorOf } from './layout.js';
 import { lessonPlanSection } from './planblock.js';
+import { freeOn } from '../ferien.js';
 
 const openMem = new Map();      // auf-/zugeklappte Bausteine (bis zum Neuladen)
 
@@ -65,6 +66,9 @@ export function renderLesson(root, date, period) {
       ),
     ),
   );
+
+  // ── Blättern: Stunden des Tages + vorige/nächste Stunde ──
+  const nav = lessonNav(doc, date, slot.key);
 
   // ── Aktionen ──
   const actions = h('div', { class: 'row gap8 wrap lesson-actions' },
@@ -185,8 +189,11 @@ export function renderLesson(root, date, period) {
     const info = BLOCKS[id];
     const grip = h('span', { class: 'grip lgrip', title: 'Ziehen zum Verschieben', 'aria-hidden': 'true' }, '⠿');
     grip.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
-    const title = [grip, h('h2', { class: 'label' }, info.label), info.hint ? h('span', { class: 'muted small' }, info.hint) : null];
-    const cls = `lblock b-${id}${b.cls ? ' ' + b.cls : ''}`;
+    const col = colorOf(lay, id);
+    const paint = h('button', { type: 'button', class: 'hl-btn' + (col ? ' set hl-' + col : ''), title: `Farbe für „${info.label}“ wählen`, 'aria-label': `Farbe für ${info.label} wählen`,
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); pickColor(id, lay, rerender); } });
+    const title = [grip, h('h2', { class: 'label' }, info.label), info.hint ? h('span', { class: 'muted small blk-hint' }, info.hint) : null, h('span', { class: 'grow' }), paint];
+    const cls = `lblock b-${id}${b.cls ? ' ' + b.cls : ''}${col ? ' hl hl-' + col : ''}`;
     const mode = foldOf(lay, id);
     let el;
     if (mode === 'offen') el = h('section', { class: cls, 'data-drop': `blk:${id}` }, h('div', { class: 'lblock-head' }, ...title), b.body());
@@ -215,10 +222,71 @@ export function renderLesson(root, date, period) {
   const side = h('div', { class: 'lesson-side stack gap16' + (sideBlocks.length ? '' : ' empty'), 'data-drop': 'col:side' },
     ...sideBlocks, sideBlocks.length ? null : h('div', { class: 'side-drop' }, 'hierher ziehen'));
 
-  const page = h('section', { class: 'page lesson' }, head, actions, h('div', { class: 'lesson-cols' }, planning, side));
+  const page = h('section', { class: 'page lesson' }, nav, head, actions, h('div', { class: 'lesson-cols' }, planning, side));
   // Datei irgendwo auf die Seite ziehen = an diese Stunde hängen
   fileDropZone(page, async (files) => { if (await attachFiles(slot, files, (t) => t && toast(t))) { toast('Angehängt'); rerender(); } });
   root.replaceChildren(page);
+}
+
+// Stunden eines Tages (an schulfreien Tagen nur solche mit Inhalt)
+function lessonsOn(doc, date) {
+  const free = freeOn(date);
+  return dayTiles(doc, date).filter((t) => !free || hasContent(t.slot.lesson));
+}
+// Nächste Stunde vor/nach diesem Tag (höchstens 3 Wochen weit)
+function neighbourDay(doc, date, dir) {
+  let d = parseYmd(date);
+  for (let i = 0; i < 21; i++) {
+    d = addDays(d, dir);
+    const list = lessonsOn(doc, ymd(d));
+    if (list.length) return list[dir > 0 ? 0 : list.length - 1];
+  }
+  return null;
+}
+const lessonHref = (t) => `#/stunde/${t.slot.date}/${t.slot.period}`;
+
+export function lessonNav(doc, date, key) {
+  const day = lessonsOn(doc, date);
+  const i = day.findIndex((t) => t.slot.key === key);
+  const prev = i > 0 ? day[i - 1] : neighbourDay(doc, date, -1);
+  const next = i >= 0 && i < day.length - 1 ? day[i + 1] : neighbourDay(doc, date, 1);
+  const short = (t) => `${subjectLabel(t.slot.subject)} ${klassLabel(t.slot.klass)}`;
+  const otherDay = (t) => t && t.slot.date !== date ? `${DAYS[weekday(parseYmd(t.slot.date)) - 1]} ${fmtDM(parseYmd(t.slot.date))} · ` : '';
+  const arrow = (t, dir) => t
+    ? h('a', { class: 'btn ghost small ln-arrow', href: lessonHref(t), 'data-dir': dir, title: `${dir < 0 ? 'Vorige' : 'Nächste'} Stunde: ${otherDay(t)}${t.periods[0]}. ${short(t)}` },
+      dir < 0 ? '‹ ' : '', h('span', { class: 'ln-arrow-txt' }, otherDay(t), short(t)), dir > 0 ? ' ›' : '')
+    : h('span', { class: 'btn ghost small ln-arrow disabled', 'aria-disabled': 'true' }, dir < 0 ? '‹' : '›');
+  return h('nav', { class: 'lesson-nav', 'aria-label': 'Zwischen den Stunden blättern' },
+    arrow(prev, -1),
+    h('div', { class: 'ln-day' }, day.map((t) => {
+      const on = t.slot.key === key;
+      const l = t.slot.lesson || {};
+      return h('a', {
+        class: 'ln-chip' + (on ? ' on' : '') + (l.entfaellt ? ' off' : ''), href: lessonHref(t), style: subjectStyle(t.slot.subject),
+        'aria-current': on ? 'page' : null, title: `${periodText(t.periods)} · ${short(t)}${l.thema ? ' · ' + l.thema : ''}`,
+      }, h('b', null, `${t.periods[0]}.`), ' ', short(t));
+    })),
+    arrow(next, 1));
+}
+
+// Pfeiltasten Alt+← / Alt+→ blättern (wenn nicht gerade in einem Feld geschrieben wird)
+addEventListener('keydown', (e) => {
+  if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  if (!location.hash.startsWith('#/stunde/')) return;
+  const a = document.querySelector(`.lesson-nav .ln-arrow[data-dir="${e.key === 'ArrowLeft' ? -1 : 1}"]`);
+  if (a) { e.preventDefault(); location.hash = a.getAttribute('href'); }
+});
+
+// Farbe eines Feldes wählen (gilt für alle Stunden)
+function pickColor(id, lay, rerender) {
+  const cur = colorOf(lay, id);
+  const dlg = dialog(`Farbe für „${BLOCKS[id].label}“`,
+    h('p', { class: 'muted small' }, 'Hebt dieses Feld in jeder Stunde farbig hervor – so findest du Wichtiges sofort.'),
+    h('div', { class: 'hl-pick' }, HL_COLORS.map(([v, t]) => h('button', {
+      type: 'button', class: 'hl-swatch' + (v ? ' hl-' + v : ' hl-none') + (v === cur ? ' on' : ''), 'aria-pressed': String(v === cur),
+      onclick: () => { saveLayout({ ...lay, colors: { ...lay.colors, [id]: v } }); dlg.close(); rerender(); },
+    }, h('span', { class: 'hl-dot' }), t))),
+    h('div', { class: 'row end' }, h('button', { class: 'btn ghost', value: 'cancel' }, 'Abbrechen')));
 }
 
 // ── Links & Anhänge ─────────────────────────────────────────

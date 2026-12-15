@@ -1,6 +1,6 @@
-import { h, uid, toast, SUBJECT_COLORS, CLASS_COLORS, getStart, setStart, safeUrl } from '../util.js';
+import { h, uid, toast, SUBJECT_COLORS, CLASS_COLORS, getStart, setStart } from '../util.js';
 import { store, normalize, merge, DEFAULT_REFLECTION, DEFAULT_TIMESLOTS, stufeOf } from '../store.js';
-import { klassColor } from './common.js';
+import { klassColor, pickOneNoteLink } from './common.js';
 import { tileOptions } from './week.js';
 import { ferienList, DEFAULT_FERIEN } from '../ferien.js';
 import { currentAccount, logout } from '../auth.js';
@@ -44,7 +44,8 @@ export function renderSettings(root) {
     h('input', { class: 'grow', value: c.name, 'aria-label': 'Klasse', onchange: (e) => { store.saveClass({ id: c.id, name: e.target.value.trim() || c.name }); rerender(); } }),
     h('span', { class: 'muted small nowrap' }, stufeOf(c.name) ? `${stufeOf(c.name)}. Stufe` : ''),
     h('input', { class: 'grow cls-onenote', value: c.onenote || '', placeholder: '📓 OneNote-Link (optional)', 'aria-label': `OneNote-Link für ${c.name}`,
-      onchange: (e) => { const v = e.target.value.trim(); if (v && !safeUrl(v)) { alert('Bitte einen Link einfügen, der mit https:// oder onenote: beginnt.'); return; } store.saveClass({ id: c.id, onenote: v ? safeUrl(v) : '' }); } }),
+      onpaste: (e) => { const cd = e.clipboardData; if (!cd) return; const r = pickOneNoteLink(cd.getData('text/plain'), cd.getData('text/html')); if (r.url) { e.preventDefault(); e.target.value = r.url; e.target.dispatchEvent(new Event('change')); } },
+      onchange: (e) => { const v = e.target.value.trim(); const r = pickOneNoteLink(v); if (v && !r.url) { alert('Das ist noch kein Link. In OneNote mit Rechtsklick auf den Abschnitt „Link zum Abschnitt kopieren“ wählen und hier einfügen.'); return; } if (r.privat) alert('Achtung: Dieser Link zeigt in ein privates OneDrive. Am Schul-PC (Schulkonto) geht er nicht auf.'); e.target.value = r.url; store.saveClass({ id: c.id, onenote: r.url }); toast(r.url ? 'OneNote-Link gespeichert' : 'Link entfernt'); } }),
     h('button', { class: 'x-btn', 'aria-label': `${c.name} löschen`, onclick: () => { if (confirm(`Klasse ${c.name} löschen?`)) { store.saveClass({ id: c.id, deleted: true }); rerender(); } } }, '×'),
   )));
   const newClass = h('form', {

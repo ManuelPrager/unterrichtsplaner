@@ -27,24 +27,67 @@ export function notebookButton(classId, small = true) {
   return h('button', { type: 'button', class: cls + ' nb-setup', title: 'Link zum OneNote-Abschnitt dieser Klasse hinterlegen', onclick: () => openNotebookSetup(classId) }, `📓 OneNote ${c.name} verknüpfen`);
 }
 
+// Aus dem, was OneNote beim „Link zum Abschnitt kopieren“ in die Zwischenablage legt, den besten Link holen.
+// OneNote liefert je nach Gerät: nur einen Web-Link (https://…), nur einen App-Link (onenote:…),
+// beide hintereinander, oder einen Link hinter dem Abschnittsnamen (nur als HTML).
+export function pickOneNoteLink(text = '', html = '') {
+  const found = [];
+  if (html) {
+    try { new DOMParser().parseFromString(html, 'text/html').querySelectorAll('a[href]').forEach((a) => found.push(a.getAttribute('href'))); } catch { /* egal */ }
+  }
+  const t = String(text || '');
+  (t.match(/onenote:[^\r\n<>"]+/gi) || []).forEach((u) => found.push(u.replace(/\s+(\(|$).*/, '').trim()));
+  (t.match(/https?:\/\/[^\s<>"]+/gi) || []).forEach((u) => { if (!/onenote:$/i.test(t.slice(0, t.indexOf(u)))) found.push(u); });
+  const clean = found.map((u) => String(u || '').trim().replace(/ /g, '%20')).filter((u) => /^(https?:\/\/|onenote:)/i.test(u));
+  const web = clean.find((u) => /^https?:/i.test(u)) || '';
+  const app = clean.find((u) => /^onenote:/i.test(u)) || '';
+  const url = web || app;
+  const privat = /(d\.docs\.live\.net|onedrive\.live\.com|1drv\.ms)/i.test(url);
+  return { url, web, app, privat };
+}
+
+function linkInfo(r) {
+  if (!r.url) return null;
+  if (r.privat) return h('p', { class: 'small warn' }, '⚠ Dieser Link zeigt in ein privates OneDrive (Microsoft-Privatkonto). Am Schul-PC mit dem Schulkonto geht er nicht auf – und für Notizen zu SuS bitte das Schulkonto verwenden.');
+  if (r.web) return h('p', { class: 'small ok-text' }, '✓ Web-Link erkannt – öffnet OneNote im Browser, auch am Schul-PC (mit dem Schulkonto angemeldet).');
+  return h('p', { class: 'small warn' }, 'Nur ein App-Link (onenote:) erkannt – der funktioniert nur, wo die OneNote-App installiert und mit demselben Konto angemeldet ist. Besser: in OneNote im Browser (office.com) den Link kopieren.');
+}
+
 export function openNotebookSetup(classId) {
   const c = store.klass(classId);
-  let url = c?.onenote || '';
+  let res = pickOneNoteLink(c?.onenote || '');
+  const info = h('div', null, linkInfo(res));
+  const input = h('input', {
+    value: res.url, placeholder: 'Link hier einfügen (Strg+V)', 'aria-label': 'OneNote-Link',
+    onpaste: (e) => {
+      const cd = e.clipboardData; if (!cd) return;
+      const r = pickOneNoteLink(cd.getData('text/plain'), cd.getData('text/html'));
+      if (r.url) { e.preventDefault(); input.value = r.url; update(r); }
+    },
+    oninput: () => update(pickOneNoteLink(input.value)),
+  });
+  const update = (r) => { res = r; info.replaceChildren(...[linkInfo(r)].filter(Boolean)); };
   const dlg = dialog(`📓 OneNote für ${c?.name || ''} verknüpfen`,
     h('ol', { class: 'small stack gap4' },
-      h('li', null, 'OneNote öffnen (am PC oder iPhone, mit dem Schulkonto).'),
-      h('li', null, 'Links den Abschnitt dieser Klasse suchen (z. B. im Kursnotizbuch unter „Nur für Lehrkräfte“).'),
+      h('li', null, 'OneNote öffnen (mit dem Schulkonto).'),
+      h('li', null, 'Links den Abschnitt dieser Klasse suchen (z. B. „SuS“).'),
       h('li', null, 'Rechtsklick (am iPhone: lange drücken) auf den Abschnitt → „Link zum Abschnitt kopieren“.'),
-      h('li', null, 'Hier einfügen und speichern.')),
-    h('label', { class: 'field' }, 'Link', h('input', { value: url, placeholder: 'https://… oder onenote:…', oninput: (e) => (url = e.target.value.trim()) })),
-    h('p', { class: 'muted small' }, 'Die App speichert nur diesen Link – deine Notizen zu den Kindern bleiben in OneNote. Ändern kannst du ihn auch unter Einstellungen → Klassen.'),
+      h('li', null, 'Hier ins Feld klicken, Strg+V (am iPhone: Einsetzen) und speichern.')),
+    h('label', { class: 'field' }, 'Link', input),
+    info,
+    h('p', { class: 'muted small' }, 'Die App speichert nur diesen Link – deine Notizen bleiben in OneNote. Ändern kannst du ihn auch unter Einstellungen → Klassen.'),
     h('div', { class: 'row gap8 end' },
       h('button', { class: 'btn ghost', value: 'cancel', formnovalidate: true }, 'Abbrechen'),
+      h('button', { type: 'button', class: 'btn ghost', onclick: () => { if (res.url) window.open(res.url, '_blank', 'noopener'); } }, 'Testen ↗'),
       h('button', { class: 'btn', value: 'ok', onclick: (e) => {
-        const u = safeUrl(url);
-        if (url && !u) { e.preventDefault(); alert('Bitte einen Link einfügen, der mit https:// oder onenote: beginnt.'); return; }
-        store.saveClass({ id: classId, onenote: u || '' }, { render: true });
-        toast(u ? 'OneNote verknüpft' : 'Link entfernt');
+        const typed = input.value.trim();
+        if (typed && !res.url) {
+          e.preventDefault();
+          info.replaceChildren(h('p', { class: 'small warn' }, 'Das ist noch kein Link. In OneNote mit Rechtsklick auf den Abschnitt „Link zum Abschnitt kopieren“ wählen und hier mit Strg+V einfügen.'));
+          return;
+        }
+        store.saveClass({ id: classId, onenote: res.url || '' }, { render: true });
+        toast(res.url ? 'OneNote verknüpft' : 'Link entfernt');
       } }, 'Speichern')));
   return dlg;
 }
@@ -149,18 +192,22 @@ export function lessonTile(entry, { today = false, mobile = false } = {}) {
   if (l.entfaellt) tile.appendChild(h('div', { class: 'tile-cancel' }, 'entfällt'));
 
   const label = `${subjectLabel(slot.subject)} ${klassLabel(slot.klass)}`;
-  if (opt.thema) {
+  {
     tile.appendChild(field('thema', h('input', {
       class: 'tile-thema', value: l.thema || '', placeholder: l.entfaellt ? '' : 'Thema …', 'aria-label': `Thema ${label}`, enterkeyhint: 'done',
       onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
     })));
   }
-  if (opt.thema) { const ph = tilePlanHint(slot, l); if (ph) tile.appendChild(ph); }
+  { const ph = tilePlanHint(slot, l); if (ph) tile.appendChild(ph); }
   if (opt.notizen) {
     const rows = Math.max(1, Math.min(8, Number(opt.zeilen) || 3)) + (double ? 1 : 0);
     tile.appendChild(field('kurz', h('textarea', {
       class: 'tile-notes', rows, value: l.kurz || '', placeholder: 'Kurznotiz …', 'aria-label': `Kurznotiz ${label}`,
     })));
+  }
+  // Keine Kurznotiz, aber Notizen im Stundenbild → deren Anfang zur Schnellansicht
+  if (!l.kurz && (l.notizen || '').trim() && !l.entfaellt) {
+    tile.appendChild(h('a', { class: 'tile-np', href: `#/stunde/${slot.date}/${slot.period}`, title: l.notizen, style: { '--lines': String(Math.max(1, Math.min(4, Number(opt.zeilen) || 3))) } }, l.notizen.trim()));
   }
   // ↩ Notizen nach der letzten Stunde dieser Klasse
   const lines = Number(opt.letzteZeilen ?? 2);
