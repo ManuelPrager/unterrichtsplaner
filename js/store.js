@@ -190,6 +190,8 @@ class Store {
   // Zelle der Vorlage: Stunde ("tag-stunde") oder Pausenaufsicht ("tag-PausenId")
   setTemplateCell(ab, cellKey, value, opts) {
     const t = this.doc.template;
+    const old = t[ab][cellKey];
+    if (old && old.type !== 'aufsicht' && (!value || value.subject !== old.subject || (value.klass || '') !== (old.klass || ''))) retargetLessons(this.doc, ab, cellKey, old, value);
     if (value) t[ab][cellKey] = { ...value };
     else delete t[ab][cellKey];
     t.updatedAt = now();
@@ -301,16 +303,63 @@ export function slotFor(doc, date, period) {
   const lesson = raw && !raw.deleted ? raw : null;
   if (lesson?.hidden) return null;
   if (!base && !(lesson && (lesson.extra || lesson.moved || hasContent(lesson) || isReflected(lesson)))) return null;
+  // Fach/Klasse: eigene Angabe der Stunde (bewusst geändert, verschoben, Zusatzstunde oder mit Inhalt)
+  // – sonst gilt immer die Vorlage. So bleiben leere Stunden nicht auf einem alten Fach „hängen“.
+  const keep = lesson && (!base || lesson.own || lesson.moved || lesson.extra || hasContent(lesson) || isReflected(lesson));
   return {
     key, date, period, day, wk,
-    subject: lesson?.subject || base?.subject,
-    klass: lesson?.klass || base?.klass,
+    subject: keep ? (lesson.subject || base?.subject) : base?.subject,
+    klass: keep ? (lesson.own ? (lesson.klass ?? '') : (lesson.klass || base?.klass)) : base?.klass,
     raum: lesson?.raum ?? base?.raum ?? '',
     base,
     extra: Boolean(lesson?.extra && !base),
     lesson,
     status: lessonStatus(lesson),
   };
+}
+
+// Weicht die Stunde vom Stundenplan (Vorlage) ab? → { subject, klass } laut Vorlage, sonst null
+export function templateDiff(slot) {
+  const b = slot?.base;
+  if (!b || b.type === 'aufsicht') return null;
+  if (slot.subject === b.subject && (slot.klass || '') === (b.klass || '')) return null;
+  return { subject: b.subject, klass: b.klass || '' };
+}
+
+// Vorlage geändert: bereits angelegte Stunden ab heute, die noch das alte Fach/die alte Klasse
+// tragen (nicht bewusst geändert, nicht verschoben), auf das neue Fach/die neue Klasse umstellen.
+export function retargetLessons(doc, ab, cellKey, oldCell, newCell) {
+  if (!oldCell?.subject) return 0;
+  const [day, period] = cellKey.split('-').map(Number);
+  const today = ymd(new Date());
+  let n = 0;
+  for (const [key, l] of Object.entries(doc.lessons)) {
+    if (!l || l.deleted || l.own || l.moved || l.extra) continue;
+    const [date, p] = key.split('_');
+    if (Number(p) !== period || date < today) continue;
+    const d = parseYmd(date);
+    if (weekday(d) !== day || doc.weeks[weekKey(d)]?.ab !== ab) continue;
+    if (l.subject !== oldCell.subject || (l.klass || '') !== (oldCell.klass || '')) continue;
+    if (newCell?.subject) doc.lessons[key] = { ...l, subject: newCell.subject, klass: newCell.klass || '', updatedAt: now() };
+    else doc.lessons[key] = { ...l, own: true, updatedAt: now() }; // Vorlage geleert: Stunde mit Inhalt bleibt als eigene stehen
+    n++;
+  }
+  return n;
+}
+
+// Stunden ab heute, die vom Stundenplan abweichen, ohne bewusst geändert worden zu sein
+export function templateMismatches(doc) {
+  const today = ymd(new Date());
+  const out = [];
+  for (const [key, l] of Object.entries(doc.lessons)) {
+    if (!l || l.deleted || l.hidden || l.own || l.moved || l.extra) continue;
+    const [date, p] = key.split('_');
+    if (date < today) continue;
+    const s = slotFor(doc, date, Number(p));
+    const diff = s && templateDiff(s);
+    if (diff) out.push({ slot: s, diff });
+  }
+  return out.sort((a, b) => a.slot.key.localeCompare(b.slot.key));
 }
 
 const sameGroup = (a, b) => a && b && a.subject === b.subject && a.klass === b.klass;
@@ -452,7 +501,7 @@ export function fileUsedElsewhere(doc, key, itemId) {
 
 // ── Verschieben (Drag & Drop) ───────────────────────────────
 
-const META_FIELDS = ['updatedAt', 'hidden', 'deleted', 'joinNext', 'split', 'moved', 'extra'];
+const META_FIELDS = ['updatedAt', 'hidden', 'deleted', 'joinNext', 'split', 'moved', 'extra', 'own'];
 
 function snapshot(doc, key) {
   const [date, p] = key.split('_');
@@ -624,4 +673,39 @@ function demoDoc() {
   d.memos.m1 = { id: 'm1', text: 'Schlüssel für EDV-Saal 2 zurückgeben', done: false, createdAt: t, updatedAt: t };
   d.memos.m2 = { id: 'm2', text: 'Fachgruppe: Termin für Lehrplan-Abgleich vorschlagen', done: false, createdAt: t, updatedAt: t };
   return d;
+}
+
+// ── Stunde an den Stundenplan (Vorlage) angleichen ─────────────
+// Fach/Klasse laut Vorlage übernehmen. Wird die Stunde dadurch zur 2. Hälfte einer
+// Doppelstunde, wandert ihr Inhalt in die 1. Stunde (sonst wäre er unsichtbar).
+// clear: Inhalt der Stunde stattdessen verwerfen.
+export function adoptTemplate(slot, { clear = false } = {}) {
+  const doc = store.doc;
+  const diff = templateDiff(slot);
+  if (!diff && !slot.lesson?.own) return;
+  const l = doc.lessons[slot.key] || {};
+  if (clear || !hasContent(l) && !isReflected(l)) { store.setLesson(slot.key, { deleted: true }); return; }
+  const prevP = lessonNos(doc).filter((n) => n < slot.period).pop();
+  const first = prevP ? slotFor(doc, slot.date, prevP) : null;
+  const target = { ...slot, subject: slot.base.subject, klass: slot.base.klass || '' };
+  if (first && first.lesson?.split !== true && joinedWithNext(doc, first, target)) {
+    const fl = doc.lessons[first.key] || {};
+    const add = (a, b) => [a, b].filter(Boolean).join('\n');
+    const patch = {
+      kurz: add(fl.kurz, [l.thema, l.kurz].filter(Boolean).join(': ')),
+      notizen: add(fl.notizen, l.notizen),
+      ziel: add(fl.ziel, l.ziel), material: add(fl.material, l.material), hue: add(fl.hue, l.hue),
+      links: [...(fl.links || []), ...(l.links || [])], files: [...(fl.files || []), ...(l.files || [])], todos: [...(fl.todos || []), ...(l.todos || [])],
+      nachher: add(fl.nachher, l.nachher),
+    };
+    if (!fl.thema && l.thema) patch.thema = l.thema;
+    store.editSlot(first, patch);
+    store.setLesson(slot.key, { deleted: true });
+    return 'merged';
+  }
+  const rest = { ...l };
+  if (rest.own) delete rest.joinNext;
+  delete rest.own;
+  store.setLesson(slot.key, { ...rest, subject: target.subject, klass: target.klass });
+  return 'kept';
 }

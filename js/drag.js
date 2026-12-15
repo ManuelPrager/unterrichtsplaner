@@ -56,6 +56,7 @@ export function makeDraggable(handle, tile, onDrop) {
       document.body.classList.remove('is-dragging');
       over?.classList.remove('drop-over');
       active = null;
+      if (started) globalThis.__planerDragEnd = Date.now(); // folgender Klick öffnet nichts
       if (drop && over) onDrop(over);
     };
     const onMove = (ev) => {

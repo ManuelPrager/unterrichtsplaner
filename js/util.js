@@ -72,6 +72,7 @@ export function fmtSize(n) {
 }
 
 export function toast(msg) {
+  for (const old of document.querySelectorAll('.toast')) old.remove(); // nie zwei übereinander
   const t = h('div', { class: 'toast', role: 'status' }, msg);
   document.body.appendChild(t);
   setTimeout(() => t.classList.add('show'), 10);
