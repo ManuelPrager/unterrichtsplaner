@@ -931,3 +931,17 @@ button.sync:hover { background: var(--active); }
   .lesson-nav .ln-arrow { flex: 1; max-width: none; }
   .lesson-nav .ln-arrow[data-dir="1"] { text-align: right; justify-content: flex-end; }
 }
+.notice.tpl-note { flex-direction: row; flex-wrap: wrap; align-items: center; max-width: none; padding: 10px 14px; margin: 4px 0 14px; font-size: 14px; }
+.tpl-mis { max-width: none; }
+.tpl-mis ul { margin: 0; padding-left: 18px; font-size: 14px; }
+/* Kachel antippen = Stunde öffnen; Thema/Notiz bleiben direkt beschreibbar */
+.tile { cursor: pointer; }
+.tile input, .tile textarea { cursor: text; }
+.tile .tile-notes { max-height: calc(var(--rows, 3) * 1.4em + 4px); min-height: 1.6em; }
+.tile:hover:not(.dragging) { box-shadow: 0 1px 6px color-mix(in srgb, var(--c) 30%, transparent); }
+.tile.today:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 60%, transparent), 0 1px 6px color-mix(in srgb, var(--c) 30%, transparent); }
+.blk-extra { font-size: 13px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0; }
+.plan-more > summary { cursor: pointer; color: var(--muted); padding: 4px 2px; list-style: none; }
+.plan-more > summary::-webkit-details-marker { display: none; }
+.plan-more[open] { flex-basis: 100%; }
+.plan-more[open] > summary { margin-bottom: 6px; }
