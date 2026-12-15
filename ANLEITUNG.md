@@ -119,6 +119,31 @@ Im Update-ZIP ist `js/config.js` absichtlich **nicht** enthalten – du kannst a
 - Links (Web, OneNote, andere Stunden) und Dateianhänge (landen in deinem OneDrive unter Apps → Anhänge)
 - Reflexion kurz und eingeklappt; „Für nächstes Mal“ erscheint bei der nächsten Stunde dieser Klasse
 
+### Version 2.9 – Speichern abgesichert, Thema auf der Kachel, Farben, Blättern
+
+- **Speichern:** „speichert …“ kann nicht mehr hängen bleiben. Antwortet OneDrive oder die Anmeldung nicht, kommt nach spätestens 25–90 Sekunden „⚠ Speichern fehlgeschlagen“ und ein neuer Versuch.
+  - Ist die Microsoft-Anmeldung abgelaufen, steht oben „⚠ Neu anmelden“.
+  - Ein Klick auf die Anzeige oben zeigt, wann zuletzt gespeichert wurde und den letzten Fehler. Dort gibt es „Jetzt speichern“ und „Neu anmelden“.
+  - Deine Änderungen bleiben bis dahin sicher auf dem Gerät.
+- **Thema immer auf der Kachel.** Was du im Stundenbild als Thema eingibst, steht sofort in der Woche.
+  - Ist keine Kurznotiz da, zeigt die Kachel den Anfang der Notizen.
+- **Felder farbig hervorheben:** In der Detailansicht neben jedem Feld auf den kleinen Kreis klicken und eine Farbe wählen. Das gilt für alle Stunden.
+  - „Nach der Stunde“ ist orange voreingestellt; „keine“ nimmt die Farbe weg.
+- **Blättern zwischen den Stunden:** Oben in der Detailansicht stehen alle Stunden des Tages.
+  - ‹ und › springen zur vorigen bzw. nächsten Stunde, auch über den Tag hinaus.
+  - Am PC geht das auch mit Alt+← / Alt+→.
+- **Woche merken:** Wenn du gerade in einer anderen Woche geplant hast, öffnet „Woche“ genau diese Woche.
+  - Nach 6 Stunden ohne Nutzung beginnt die Ansicht wieder bei der aktuellen Woche.
+  - „Heute“ oben in der Woche springt jederzeit zurück.
+- Einklappen und Ausblenden von Feldern (Einstellungen → Detailseite) wird jetzt wirklich gespeichert.
+
+### Version 2.8.1 – OneNote-Link wird zuverlässig erkannt
+
+- Beim Einfügen des OneNote-Links erkennt der Planer jetzt alle Formen, die OneNote kopiert: Web-Link, App-Link (onenote:) oder Link hinter dem Abschnittsnamen.
+- Bevorzugt wird der Web-Link. Er öffnet OneNote im Browser, auch am Schul-PC.
+- Hinweis, wenn der Link in ein privates OneDrive zeigt (geht am Schul-PC mit Schulkonto nicht auf).
+- Knopf „Testen ↗“ im Dialog.
+
 ### Version 2.8 – Ideen, „▶ Jetzt“, Übernehmen ohne Überschreiben
 
 - **💡 Ideen** (eigener Menüpunkt): Überschrift + aufklappbare Details, Fach/Klasse optional, ⭐ Favoriten oben, ♻ „immer wieder verwendbar“ (z. B. Spiele, Methoden), Suche und Filter (offen / eingeplant / umgesetzt). Neben der Woche stehen nur noch Favoriten und die neuesten.
