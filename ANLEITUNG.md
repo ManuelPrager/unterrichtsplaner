@@ -119,6 +119,27 @@ Im Update-ZIP ist `js/config.js` absichtlich **nicht** enthalten – du kannst a
 - Links (Web, OneNote, andere Stunden) und Dateianhänge (landen in deinem OneDrive unter Apps → Anhänge)
 - Reflexion kurz und eingeklappt; „Für nächstes Mal“ erscheint bei der nächsten Stunde dieser Klasse
 
+### Version 2.11 – neue Optik, Suche und SuS-Notizen
+
+- **Neue Optik (hell, ruhig):**
+  - Weiße Karten auf hellgrauem Grund. Die Fachfarbe steht nur noch als Tönung im Kopf jeder Kachel.
+  - Die Spalte „heute“ ist grau hinterlegt. Die laufende Stunde hat einen Rahmen in der Fachfarbe und „JETZT“.
+  - Oben in der Woche siehst du, wie viele Stunden fertig geplant sind.
+- **Stunde:**
+  - Oben ein farbiger Kopf mit Thema, Fach und Klasse, Blättern zwischen den Stunden und – während der Stunde – „noch … min“.
+  - Alle Bereiche sind Karten; die Kurznotiz ist gelb markiert (Farbe änderbar).
+  - Der Ablauf zeigt zu jeder Zeile die Uhrzeit. Während der Stunde ist die laufende Phase markiert.
+- **Suche über alles:** Lupe oben oder **Strg+K**.
+  - Sucht in Stunden (Thema, Notizen, Ablauf, Material, Links …), Ideen, Termine, Jahresplan und SuS-Notizen.
+  - Umlaute sind egal („hausubung“ findet „Hausübung“). Mit ↑ ↓ und Enter springst du hin.
+- **SuS-Notizen:**
+  - In jeder Stunde gibt es rechts den Bereich „SuS-Notizen“. Einfach hineinschreiben (z. B. „MaHu: HÜ fehlt“), optional ＋ oder －, Enter.
+  - Neuer Menüpunkt **SuS**: alle Notizen einer Klasse mit Datum und Link zur Stunde, mit Filter.
+  - Gelöschte Notizen werden wirklich entfernt (es bleibt kein Text zurück).
+  - Ab August steht unter **SuS** ein Knopf, um die Notizen des letzten Schuljahres zu löschen.
+  - **Bitte Kürzel statt voller Namen und keine Gesundheitsdaten eintragen.**
+- **Updates:** Unter Einstellungen → Konto & Gerät steht die App-Version. Nach einem Update meldet der Planer einmal „Aktualisiert auf Version …“.
+
 ### Version 2.10.1 – sicher speichern am Schul-PC
 
 - **Wichtig behoben:** Am Schul-PC konnten beim „Abmelden“ die letzten Änderungen verloren gehen, wenn gerade gespeichert wurde (langsames Netz). Jetzt wartet das Abmelden, bis wirklich alles in OneDrive ist.

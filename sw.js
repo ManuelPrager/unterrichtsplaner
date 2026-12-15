@@ -1,6 +1,6 @@
 // Service Worker: speichert NUR den App-Code für den Offline-Start.
 // Daten (OneDrive, Anmeldung) werden hier nie zwischengespeichert.
-const CACHE = 'planer-v16';
+const CACHE = 'planer-v17';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './vendor/msal-browser.min.js',
@@ -10,6 +10,7 @@ const FILES = [
   './js/onenote.js',
   './js/views/onenote.js',
   './js/views/adopt.js',
+  './js/views/sus.js', './js/views/search.js',
   './js/views/common.js', './js/views/week.js', './js/views/lesson.js', './js/views/template.js', './js/views/settings.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];
@@ -27,7 +28,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // „no-cache“: beim Server nachfragen, ob es eine neue Version gibt (kein veralteter Browser-Cache)
+    fetch(e.request.mode === 'navigate' ? new Request(url.href, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(e.request, { cache: 'no-cache' }))
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
         return res;
