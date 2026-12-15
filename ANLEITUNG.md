@@ -119,6 +119,16 @@ Im Update-ZIP ist `js/config.js` absichtlich **nicht** enthalten – du kannst a
 - Links (Web, OneNote, andere Stunden) und Dateianhänge (landen in deinem OneDrive unter Apps → Anhänge)
 - Reflexion kurz und eingeklappt; „Für nächstes Mal“ erscheint bei der nächsten Stunde dieser Klasse
 
+### Version 2.10.1 – sicher speichern am Schul-PC
+
+- **Wichtig behoben:** Am Schul-PC konnten beim „Abmelden“ die letzten Änderungen verloren gehen, wenn gerade gespeichert wurde (langsames Netz). Jetzt wartet das Abmelden, bis wirklich alles in OneDrive ist.
+  - Klappt das nicht, fragt der Planer nach, statt still Daten zu verlieren.
+  - Auch das automatische Abmelden nach Inaktivität meldet nur ab, wenn alles gespeichert ist.
+- **Schul-PC:** Beim Öffnen steht „Deine Daten werden aus OneDrive geladen …“, bis alles da ist. Vorher lässt sich nichts anklicken, damit nichts versehentlich überschrieben wird.
+  - Klappt das Laden nicht, steht dort der Grund, mit „Nochmal versuchen“ und „Neu anmelden“.
+- Anmeldung funktioniert auch, wenn die Adresse mit „index.html“ geöffnet wird. Häufige Anmeldefehler der Schule werden verständlich erklärt.
+- Kacheln und „Heute“ zeigen keine Vorschläge aus dem Jahresplan mehr. Du füllst alles selbst aus; der Jahresplan steht nur zugeklappt in der Stunde.
+
 ### Version 2.10 – ruhiger, Kachel antippen
 
 - **Kachel antippen öffnet die Stunde.** In Thema und Notiz kannst du weiterhin direkt auf der Kachel schreiben. Am Kopf der Kachel ziehst du sie wie bisher woanders hin.
