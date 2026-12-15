@@ -6,7 +6,7 @@
 // anderes Gerät dazwischen gespeichert, beginnt der Ablauf von vorn.
 
 import { CONFIG } from './config.js';
-import { getToken } from './auth.js';
+import { getToken, reLogin, LoginNeeded } from './auth.js';
 import { store, merge, normalize, hasSusData } from './store.js';
 import { debounce } from './util.js';
 
@@ -15,16 +15,18 @@ const GRAPH = 'https://graph.microsoft.com/v1.0/me/drive/special/approot';
 const meta = {
   eTag: null,
   dirty: false,
+  lastOk: 0,
+  lastError: '',
   load() {
     if (store.mode !== 'own') return;
     try { Object.assign(this, JSON.parse(localStorage.getItem('planer.meta') || '{}')); } catch { /* egal */ }
   },
   save() {
-    if (store.mode === 'own') localStorage.setItem('planer.meta', JSON.stringify({ eTag: this.eTag, dirty: this.dirty }));
+    if (store.mode === 'own') localStorage.setItem('planer.meta', JSON.stringify({ eTag: this.eTag, dirty: this.dirty, lastOk: this.lastOk, lastError: this.lastError }));
   },
 };
 
-let status = 'idle'; // idle | syncing | ok | offline | error | pending
+let status = 'idle'; // idle | syncing | ok | offline | error | pending | login
 let statusListeners = new Set();
 let running = false;
 let again = false;
@@ -32,10 +34,25 @@ let again = false;
 export const onStatus = (fn) => { statusListeners.add(fn); fn(status, meta.dirty); };
 function setStatus(s) { status = s; for (const fn of statusListeners) fn(s, meta.dirty); }
 export const isDirty = () => meta.dirty;
+export const syncInfo = () => ({ status, dirty: meta.dirty, lastOk: meta.lastOk, lastError: meta.lastError, startedAt });
 
-async function graph(path, opts = {}) {
-  const token = await getToken();
-  return fetch(GRAPH + path, { ...opts, headers: { Authorization: `Bearer ${token}`, ...(opts.headers || {}) } });
+// Nichts darf ewig hängen bleiben („speichert …“): jede Anfrage bekommt eine Frist.
+class Timeout extends Error {}
+function withTimeout(promise, ms, what) {
+  let t;
+  return Promise.race([promise, new Promise((_, rej) => { t = setTimeout(() => rej(new Timeout(`${what}: keine Antwort nach ${Math.round(ms / 1000)} s`)), ms); })]).finally(() => clearTimeout(t));
+}
+async function timedFetch(url, opts = {}, ms = 30_000, what = 'OneDrive') {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try { return await fetch(url, { ...opts, signal: ctrl.signal }); }
+  catch (e) { if (e.name === 'AbortError') throw new Timeout(`${what}: keine Antwort nach ${Math.round(ms / 1000)} s`); throw e; }
+  finally { clearTimeout(t); }
+}
+
+async function graph(path, opts = {}, ms) {
+  const token = await withTimeout(getToken(), 25_000, 'Anmeldung');
+  return timedFetch(GRAPH + path, { ...opts, headers: { Authorization: `Bearer ${token}`, ...(opts.headers || {}) } }, ms);
 }
 
 const filePath = () => `:/${encodeURIComponent(CONFIG.fileName)}`;
@@ -48,7 +65,7 @@ async function fetchRemote() {
   // Einmalig vollständig laden, damit alte SuS-Daten (Version 2.5) sicher auch in OneDrive gelöscht werden
   if (item.eTag === meta.eTag && localStorage.getItem('planer.susGone')) return { exists: true, eTag: item.eTag, unchanged: true };
   const url = item['@microsoft.graph.downloadUrl'];
-  const c = url ? await fetch(url) : await graph(filePath() + ':/content');
+  const c = url ? await timedFetch(url, {}, 60_000, 'OneDrive Download') : await graph(filePath() + ':/content', {}, 60_000);
   if (!c.ok) throw new Error(`OneDrive Download: ${c.status}`);
   const raw = await c.json();
   return { exists: true, eTag: item.eTag, doc: normalize(raw), purge: hasSusData(raw) };
@@ -58,18 +75,23 @@ async function upload(doc, eTag) {
   const headers = { 'Content-Type': 'application/json' };
   if (eTag) headers['If-Match'] = eTag;
   else headers['If-None-Match'] = '*';
-  const r = await graph(filePath() + ':/content', { method: 'PUT', headers, body: JSON.stringify(doc) });
+  const r = await graph(filePath() + ':/content', { method: 'PUT', headers, body: JSON.stringify(doc) }, 90_000);
   if (r.status === 412 || r.status === 409) return { conflict: true };
   if (!r.ok) throw new Error(`OneDrive Upload: ${r.status}`);
   const item = await r.json();
   return { eTag: item.eTag };
 }
 
+let startedAt = 0;
+
 export async function syncNow() {
   if (store.mode === 'demo') return;
+  // Sicherheitsnetz: hängt ein Durchlauf länger als 3 Minuten, neu beginnen
+  if (running && Date.now() - startedAt > 180_000) running = false;
   if (running) { again = true; return; }
   if (!navigator.onLine) { setStatus('offline'); return; }
   running = true;
+  startedAt = Date.now();
   setStatus('syncing');
   try {
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -93,11 +115,15 @@ export async function syncNow() {
       localStorage.setItem('planer.susGone', '1');
       break;
     }
+    if (!meta.dirty) { meta.lastOk = Date.now(); meta.lastError = ''; }
     meta.save();
     setStatus(meta.dirty ? 'pending' : 'ok');
   } catch (e) {
     console.error(e);
-    setStatus(navigator.onLine ? 'error' : 'offline');
+    meta.lastError = `${new Date().toLocaleString('de-AT')}: ${e?.message || e}`;
+    meta.save();
+    if (e instanceof LoginNeeded) setStatus('login');
+    else setStatus(navigator.onLine ? 'error' : 'offline');
   } finally {
     running = false;
     if (again) { again = false; setTimeout(syncNow, 300); }
@@ -124,3 +150,4 @@ export function startSync() {
 }
 
 export const flushSync = () => scheduleSync.flush();
+export const loginAgain = () => reLogin();

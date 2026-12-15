@@ -2,7 +2,8 @@ import { h, getStart } from './util.js';
 import { isConfigured } from './config.js';
 import { store } from './store.js';
 import { getMode, setMode, initAuth, login, logout, startIdleTimer, currentAccount } from './auth.js';
-import { startSync, onStatus, syncNow, isDirty } from './sync.js';
+import { startSync, onStatus, syncNow, isDirty, syncInfo, loginAgain } from './sync.js';
+import { dialog } from './views/dialogs.js';
 import { applyTheme, toggleTheme } from './theme.js';
 import { weekKey } from './dates.js';
 import { renderWeek } from './views/week.js';
@@ -13,7 +14,7 @@ import { renderToday } from './views/today.js';
 import { renderJahresplan, maybeYearEnd } from './views/jahresplan.js';
 import { renderIdeas } from './views/ideas.js';
 import { dayTiles, slotTime } from './store.js';
-import { ymd } from './dates.js';
+import { ymd, parseYmd } from './dates.js';
 import { isSchoolDay } from './ferien.js';
 import { toast } from './util.js';
 
@@ -114,9 +115,27 @@ const icon = (d) => {
 
 const MOON = 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z';
 
+function openSyncInfo() {
+  const i = syncInfo();
+  const when = (t) => (t ? new Date(t).toLocaleString('de-AT', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'noch nie (auf diesem Gerät)');
+  const text = { idle: 'Bereit', syncing: 'Speichert gerade …', ok: 'Alles in OneDrive gespeichert', pending: 'Änderungen warten aufs Speichern', offline: 'Offline – wird gespeichert, sobald Internet da ist', error: 'Speichern fehlgeschlagen', login: 'Die Anmeldung ist abgelaufen' }[i.status];
+  const acc = currentAccount();
+  dialog('Speichern in OneDrive',
+    h('p', null, h('b', null, text)),
+    h('p', { class: 'small' }, 'Zuletzt erfolgreich gespeichert: ', h('b', null, when(i.lastOk))),
+    acc ? h('p', { class: 'small muted' }, 'Angemeldet als ', acc.username || acc.name || '?', ' – Daten in: OneDrive → Apps → Planer') : null,
+    i.dirty ? h('p', { class: 'small' }, 'Deine Änderungen sind auf diesem Gerät sicher und werden nach OneDrive übertragen, sobald es klappt.') : null,
+    i.lastError ? h('p', { class: 'small warn' }, 'Letzter Fehler: ', i.lastError) : null,
+    i.status === 'login' ? h('p', { class: 'small' }, 'Nach einiger Zeit verlangt Microsoft eine neue Anmeldung. Danach wird automatisch weitergespeichert.') : null,
+    h('div', { class: 'row gap8 end wrap' },
+      h('button', { class: 'btn ghost', value: 'close' }, 'Schließen'),
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => loginAgain() }, 'Neu anmelden'),
+      h('button', { class: 'btn', value: 'ok', onclick: () => { syncNow(); toast('Speichern gestartet'); } }, 'Jetzt speichern')));
+}
+
 function renderShell(mode) {
-  const syncPill = h('span', { class: 'sync', role: 'status' });
-  const labels = { idle: '', syncing: 'speichert …', ok: '✓ in OneDrive', pending: 'Änderungen warten', offline: 'offline – wird später gespeichert', error: 'Speichern fehlgeschlagen – neuer Versuch folgt' };
+  const syncPill = h('button', { type: 'button', class: 'sync', role: 'status', title: 'Speicherstatus anzeigen', onclick: () => mode !== 'demo' && openSyncInfo() });
+  const labels = { idle: '', syncing: 'speichert …', ok: '✓ in OneDrive', pending: 'Änderungen warten', offline: 'offline – wird später gespeichert', error: '⚠ Speichern fehlgeschlagen', login: '⚠ Neu anmelden' };
   if (mode === 'demo') { syncPill.textContent = 'Demo – nur in diesem Browser'; syncPill.className = 'sync demo'; }
   else onStatus((s) => { syncPill.textContent = labels[s]; syncPill.className = `sync s-${s}`; });
 
@@ -162,6 +181,18 @@ function goNow() {
   else { toast('Heute keine Stunden'); location.hash = '#/heute'; }
 }
 
+// Zuletzt angesehene Woche merken (z. B. beim Planen am Wochenende für die nächste Woche).
+// Nach 6 Stunden ohne Nutzung beginnt die Woche-Ansicht wieder bei der aktuellen Woche.
+const LAST_WEEK = 'planer.lastWeek';
+function rememberWeek(wk) { try { localStorage.setItem(LAST_WEEK, JSON.stringify({ wk, t: Date.now() })); } catch { /* egal */ } }
+function rememberedWeek() {
+  try {
+    const r = JSON.parse(localStorage.getItem(LAST_WEEK) || 'null');
+    if (r && /^\d{4}-W\d{2}$/.test(r.wk) && Date.now() - r.t < 6 * 3600_000) return r.wk;
+  } catch { /* egal */ }
+  return null;
+}
+
 function route() {
   const raw = location.hash.replace(/^#\/?/, '').split('#')[0];
   const [view, a, b, c] = raw.split('/');
@@ -171,18 +202,18 @@ function route() {
   }
   const scrollY = window.scrollY;
   switch (view) {
-    case 'stunde': renderLesson(main, a, b); break;
+    case 'stunde': if (/^\d{4}-\d{2}-\d{2}$/.test(a || '')) rememberWeek(weekKey(parseYmd(a))); renderLesson(main, a, b); break;
     case 'vorlage': renderTemplate(main); break;
     case 'einstellungen': renderSettings(main); break;
     case 'heute': renderToday(main); break;
     case 'jahresplan': renderJahresplan(main, a, b, c); break;
     case 'ideen': renderIdeas(main); break;
     case 'woche':
-      if (a && /^\d{4}-W\d{2}$/.test(a)) { renderWeek(main, a); break; }
+      if (a && /^\d{4}-W\d{2}$/.test(a)) { rememberWeek(a); renderWeek(main, a); break; }
     // fallthrough
     default:
       if (!view && getStart() === 'heute') renderToday(main);
-      else renderWeek(main, weekKey(new Date()));
+      else { const wk = rememberedWeek() || weekKey(new Date()); rememberWeek(wk); renderWeek(main, wk); }
   }
   if (route.last === raw) window.scrollTo(0, scrollY); else window.scrollTo(0, 0);
   if (!route.yearChecked) { route.yearChecked = true; try { maybeYearEnd(); } catch (e) { console.warn(e); } }

@@ -48,18 +48,28 @@ export async function login() {
   await pca.loginRedirect({ scopes: SCOPES, prompt: 'select_account' });
 }
 
+// Anmeldung abgelaufen: nicht still umleiten (sonst hängt „speichert …“),
+// sondern melden – oben erscheint „Neu anmelden“.
+export class LoginNeeded extends Error {}
+
 export async function getToken() {
-  if (!pca || !account) throw new Error('Nicht angemeldet');
+  if (!pca || !account) throw new LoginNeeded('Nicht angemeldet');
   try {
     const r = await pca.acquireTokenSilent({ scopes: SCOPES, account });
     return r.accessToken;
   } catch (e) {
-    if (e instanceof window.msal.InteractionRequiredAuthError) {
-      await pca.acquireTokenRedirect({ scopes: SCOPES, account });
-      return new Promise(() => {}); // Seite wird umgeleitet
+    if (e instanceof window.msal.InteractionRequiredAuthError || /interaction_required|login_required|consent_required|no_tokens_found|monitor_window_timeout|timed_out/i.test(e?.errorCode || e?.message || '')) {
+      throw new LoginNeeded('Anmeldung abgelaufen – bitte neu anmelden (' + (e?.errorCode || e?.message || 'interaction_required') + ')');
     }
     throw e;
   }
+}
+
+export async function reLogin() {
+  if (!pca) { location.reload(); return; }
+  try { sessionStorage.removeItem('msal.interaction.status'); } catch { /* egal */ }
+  if (account) await pca.acquireTokenRedirect({ scopes: SCOPES, account });
+  else await pca.loginRedirect({ scopes: SCOPES, prompt: 'select_account' });
 }
 
 export async function logout() {
