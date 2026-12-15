@@ -1,6 +1,6 @@
 import { h, toast } from '../util.js';
-import { store, timeslots, lessonNos, nextNo, knownRooms, moveTemplateCells } from '../store.js';
-import { DAYS_LONG, weekKey, shiftWeek, weekNo, mondayOf, fmtDM, schoolYearEnd } from '../dates.js';
+import { store, timeslots, lessonNos, nextNo, knownRooms, moveTemplateCells, templateMismatches, adoptTemplate } from '../store.js';
+import { DAYS, DAYS_LONG, parseYmd, weekKey, shiftWeek, weekNo, mondayOf, fmtDM, schoolYearEnd } from '../dates.js';
 import { subjectStyle, subjectLabel, klassLabel, klassChip } from './common.js';
 import { makeDraggable } from '../drag.js';
 
@@ -148,6 +148,13 @@ export function renderTemplate(root) {
           },
         }, 'Leeren') : null,
       ),
+      (() => {
+        const other = ab === 'A' ? 'B' : 'A';
+        const oc = doc.template[other][key];
+        const txt = oc?.subject ? `${subjectLabel(oc.subject)}${oc.klass ? ' ' + klassLabel(oc.klass) : ''}${oc.double ? ' (Doppelstunde)' : ''}` : 'nichts';
+        const eq = (!oc?.subject && !c.subject) || same(oc, c);
+        return h('p', { class: 'small' + (eq ? ' muted' : ' warn') }, `In der ${other}-Woche steht hier: ${txt}.`, eq ? '' : ' „Eintragen“ ändert nur die ' + ab + '-Woche – für beide: „In A + B eintragen“.');
+      })(),
       h('p', { class: 'muted small' }, 'Tipp: Kacheln kannst du im Raster auch an einen anderen Platz ziehen.'),
     );
   } else if (sel?.kind === 'break') {
@@ -204,7 +211,25 @@ export function renderTemplate(root) {
     toast(`${n} Wochen ausgefüllt`); rerender();
   };
 
+  // Stunden ab heute mit Inhalt, die noch ein anderes Fach/eine andere Klasse tragen als die Vorlage
+  const mis = templateMismatches(doc);
+  const grp = (sub, kl) => `${subjectLabel(sub)}${kl ? ' ' + klassLabel(kl) : ''}`;
+  const misBox = mis.length ? h('div', { class: 'notice tpl-mis' },
+    h('b', null, `${mis.length} geplante ${mis.length === 1 ? 'Stunde passt' : 'Stunden passen'} nicht mehr zum Stundenplan`),
+    h('ul', null, mis.slice(0, 8).map(({ slot, diff }) => h('li', null,
+      h('a', { href: `#/stunde/${slot.date}/${slot.period}` }, `${DAYS[slot.day - 1]} ${fmtDM(parseYmd(slot.date))}, ${slot.period}. Std.`),
+      `: ${grp(slot.subject, slot.klass)}${slot.lesson?.thema ? ' („' + slot.lesson.thema + '“)' : ''} → laut Vorlage ${grp(diff.subject, diff.klass)}`)),
+      mis.length > 8 ? h('li', { class: 'muted' }, `… und ${mis.length - 8} weitere`) : null),
+    h('div', { class: 'row gap8 wrap' },
+      h('button', { class: 'btn small', onclick: () => {
+        if (!confirm(`${mis.length} Stunden auf Fach/Klasse laut Vorlage umstellen? Der Inhalt bleibt erhalten (bei Doppelstunden wandert er in die 1. Stunde).`)) return;
+        for (const m of mis) adoptTemplate(m.slot);
+        store.emit({ local: true }); toast('Umgestellt'); rerender();
+      } }, 'Alle laut Vorlage umstellen'),
+      h('span', { class: 'muted small' }, 'Oder einzeln in der Stunde: „Fach/Klasse ändern …“'))) : null;
+
   root.replaceChildren(h('section', { class: 'page' },
+    misBox,
     h('header', { class: 'row gap16 wrap page-head' },
       h('div', { class: 'grow' },
         h('h1', null, 'Stundenplan-Vorlage'),

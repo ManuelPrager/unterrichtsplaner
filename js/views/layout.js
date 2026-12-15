@@ -26,10 +26,11 @@ export const FOLD = [
 ];
 
 export const DEFAULT_LAYOUT = {
+  v: 2,
   main: ['kurz', 'ziel', 'notizen', 'ablauf', 'todos', 'material', 'hue'],
-  side: ['plan', 'after', 'links', 'ideen'],
+  side: ['links', 'ideen', 'after', 'plan'],
   hidden: [],
-  fold: { ablauf: 'auto', ideen: 'auto' },
+  fold: { ablauf: 'auto', ideen: 'auto', plan: 'zu' },
   colors: { after: 'orange' },
 };
 
@@ -41,10 +42,18 @@ export const colorOf = (layout, id) => layout.colors?.[id] || '';
 
 // Stand aus den Einstellungen, ergänzt um neue / bereinigt um unbekannte Bausteine
 export function getLayout(doc = store.doc) {
-  const raw = doc.settings.lessonLayout || DEFAULT_LAYOUT;
+  let raw = doc.settings.lessonLayout || DEFAULT_LAYOUT;
+  // Version 2: rechts zuerst Links & Anhänge, dann Ideen, „Nach der Stunde“; Jahresplan unten und zugeklappt
+  if (raw.v !== 2) {
+    const order = ['links', 'ideen', 'after', 'plan'];
+    const side = Array.isArray(raw.side) ? raw.side : [];
+    const others = side.filter((id) => !order.includes(id));
+    const inSide = order.filter((id) => side.includes(id) || !(raw.main || []).includes(id) && !(raw.hidden || []).includes(id));
+    raw = { ...raw, v: 2, side: [...inSide, ...others], fold: { ...(raw.fold || {}), plan: 'zu' } };
+  }
   const seen = new Set();
   const clean = (list) => (Array.isArray(list) ? list : []).filter((id) => BLOCKS[id] && !seen.has(id) && seen.add(id));
-  const out = { main: clean(raw.main), side: clean(raw.side), hidden: clean(raw.hidden), fold: { ...DEFAULT_LAYOUT.fold, ...(raw.fold || {}) }, colors: { ...DEFAULT_LAYOUT.colors, ...(raw.colors || {}) } };
+  const out = { v: 2, main: clean(raw.main), side: clean(raw.side), hidden: clean(raw.hidden), fold: { ...DEFAULT_LAYOUT.fold, ...(raw.fold || {}) }, colors: { ...DEFAULT_LAYOUT.colors, ...(raw.colors || {}) } };
   for (const id of Object.keys(BLOCKS)) {
     if (seen.has(id)) continue;
     if (id === 'plan') out.side.unshift(id); // neu: oben rechts
@@ -53,7 +62,7 @@ export function getLayout(doc = store.doc) {
   return out;
 }
 
-export const saveLayout = (layout, opts) => store.setSettings({ lessonLayout: layout }, opts);
+export const saveLayout = (layout, opts) => store.setSettings({ lessonLayout: { ...layout, v: 2 } }, opts);
 export const foldOf = (layout, id) => layout.fold[id] || 'offen';
 
 // Baustein verschieben: in Spalte `col` vor `beforeId` (oder ans Ende)

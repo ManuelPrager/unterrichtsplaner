@@ -1,4 +1,4 @@
-import { h, debounce, CLASS_COLORS, toast, safeUrl } from '../util.js';
+import { h, debounce, CLASS_COLORS, toast, safeUrl, autoGrow } from '../util.js';
 import { dialog } from './dialogs.js';
 import { tilePlanHint } from './planblock.js';
 import { attachFiles, fileDropZone } from '../files.js';
@@ -194,16 +194,17 @@ export function lessonTile(entry, { today = false, mobile = false } = {}) {
   const label = `${subjectLabel(slot.subject)} ${klassLabel(slot.klass)}`;
   {
     tile.appendChild(field('thema', h('input', {
-      class: 'tile-thema', value: l.thema || '', placeholder: l.entfaellt ? '' : 'Thema …', 'aria-label': `Thema ${label}`, enterkeyhint: 'done',
+      class: 'tile-thema', value: l.thema || '', placeholder: l.entfaellt ? '' : 'Thema', 'aria-label': `Thema ${label}`, enterkeyhint: 'done',
       onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
     })));
   }
   { const ph = tilePlanHint(slot, l); if (ph) tile.appendChild(ph); }
   if (opt.notizen) {
     const rows = Math.max(1, Math.min(8, Number(opt.zeilen) || 3)) + (double ? 1 : 0);
-    tile.appendChild(field('kurz', h('textarea', {
-      class: 'tile-notes', rows, value: l.kurz || '', placeholder: 'Kurznotiz …', 'aria-label': `Kurznotiz ${label}`,
-    })));
+    // wächst mit dem Text (bis „Zeilen“) – der freie Platz darunter öffnet die Stunde
+    tile.appendChild(autoGrow(field('kurz', h('textarea', {
+      class: 'tile-notes', rows: 1, value: l.kurz || '', placeholder: 'Notiz', 'aria-label': `Kurznotiz ${label}`, style: { '--rows': String(rows) },
+    }))));
   }
   // Keine Kurznotiz, aber Notizen im Stundenbild → deren Anfang zur Schnellansicht
   if (!l.kurz && (l.notizen || '').trim() && !l.entfaellt) {
@@ -223,7 +224,7 @@ export function lessonTile(entry, { today = false, mobile = false } = {}) {
   }
   if (opt.material) {
     tile.appendChild(field('material', h('input', {
-      class: 'tile-material', value: l.material || '', placeholder: 'Material …', 'aria-label': `Material ${label}`,
+      class: 'tile-material', value: l.material || '', placeholder: 'Material', 'aria-label': `Material ${label}`,
     })));
   }
   if (opt.symbole) {
@@ -238,6 +239,14 @@ export function lessonTile(entry, { today = false, mobile = false } = {}) {
     ].filter(Boolean);
     if (icons.length) tile.appendChild(h('div', { class: 'tile-icons' }, icons));
   }
+  // Antippen der Kachel (außerhalb von Thema/Notiz/Knöpfen) öffnet die Stunde
+  tile.addEventListener('click', (e) => {
+    if (e.target.closest('input, textarea, select, button, a, label')) return;
+    if (Date.now() - (globalThis.__planerDragEnd || 0) < 400) return;
+    if (String(getSelection?.() || '')) return;
+    location.hash = `#/stunde/${slot.date}/${slot.period}`;
+  });
+
   // Dateien aus dem Explorer auf die Kachel ziehen = anhängen
   fileDropZone(tile, async (files) => {
     tile.classList.add('uploading');

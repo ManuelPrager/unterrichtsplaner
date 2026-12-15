@@ -44,28 +44,27 @@ export function lessonPlanSection(slot, rerender) {
       onchange: (e) => { const it = open.find((x) => x.id === e.target.value); if (it) { adoptItem(slot, it, plan); rerender(); } },
     }, h('option', { value: '' }, 'anderen Punkt wählen …'), open.map((i) => h('option', { value: i.id }, planLabel(i).slice(0, 70))));
     if (l.planOff) {
-      add(h('p', { class: 'small' }, 'Außerplanmäßig – zählt nicht für den Jahresplan, der Plan rutscht eine Stunde weiter.'),
+      add(h('p', { class: 'small' }, 'Zählt nicht für den Jahresplan.'),
         h('div', { class: 'row gap8 wrap' }, h('button', { class: 'btn ghost small', onclick: () => { store.editSlot(slot, { planOff: false }, { render: true }); rerender(); } }, 'Doch nach Plan'), pick));
     } else if (row) {
       const it = row.item;
       const linked = l.planItem === it.id;
+      const tags = [
+        it.pin ? `📌 ${dShort(it.pin)}` : '', it.tags?.check ? `Check ${it.tags.check}` : '', it.tags?.schreib ? 'Schreibtrainer' : '', it.tags?.puffer ? 'Puffer' : '',
+        lane?.delta != null ? deltaText(lane.delta) : '',
+      ].filter(Boolean).join(' · ');
       add(
-        h('div', { class: 'plan-title' }, h('span', { class: 'muted small' }, `Nr. ${it.n ?? '–'} · ${plan.title}`), h('b', null, it.title)),
-        h('div', { class: 'row gap6 wrap' },
-          it.pin ? h('span', { class: 'jp-tag pin' }, `📌 ${dShort(it.pin)}`) : null,
-          it.tags?.check ? h('span', { class: 'jp-tag check' }, `Check ${it.tags.check}`) : null,
-          it.tags?.schreib ? h('span', { class: 'jp-tag schreib' }, 'Schreibtrainer') : null,
-          it.tags?.puffer ? h('span', { class: 'jp-tag puffer' }, 'Puffer') : null,
-          it.orig && it.orig !== slot.date ? h('span', { class: 'muted small' }, `ursprünglich ${dShort(it.orig)}`) : null,
-          lane?.delta != null ? h('span', { class: 'muted small' }, `· ${deltaText(lane.delta)}`) : null),
+        h('div', { class: 'plan-title' }, h('b', null, it.title), h('span', { class: 'muted small' }, [`Nr. ${it.n ?? '–'}`, tags].filter(Boolean).join(' · '))),
         it.hint ? h('div', { class: 'small plan-hint' }, it.hint) : null,
-        it.details ? h('details', { class: 'small' }, h('summary', null, 'Details aus dem Plan'), h('div', { class: 'pre' }, it.details)) : null,
+        it.details ? h('details', { class: 'small' }, h('summary', null, 'Details'), h('div', { class: 'pre' }, it.details)) : null,
         h('div', { class: 'row gap8 wrap' },
-          linked ? h('span', { class: 'small plus' }, '✓ übernommen')
-            : h('button', { class: 'btn small', onclick: () => { adoptItem(slot, it, plan); toast('Übernommen'); rerender(); } }, l.thema ? 'Plan-Thema übernehmen' : 'Übernehmen'),
-          h('button', { class: 'btn ghost small', title: 'Diese Stunde zählt nicht – der Plan rutscht weiter', onclick: () => { store.editSlot(slot, { planOff: true, planItem: '' }, { render: true }); rerender(); } }, 'Anderes Thema – Plan rutscht'),
-          pick),
-        h('a', { class: 'small', href: `#/jahresplan/${plan.id}/${slot.klass}` }, 'Ganzen Plan ansehen ›'));
+          linked ? h('span', { class: 'small plus' }, '✓ Thema laut Plan')
+            : h('button', { class: 'btn small', onclick: () => { adoptItem(slot, it, plan); toast('Übernommen'); rerender(); } }, 'Als Thema übernehmen'),
+          h('details', { class: 'plan-more small' }, h('summary', null, 'Mehr …'),
+            h('div', { class: 'stack gap6' },
+              h('button', { class: 'btn ghost small', onclick: () => { store.editSlot(slot, { planOff: true, planItem: '' }, { render: true }); rerender(); } }, 'Stunde zählt nicht (Plan verschiebt sich)'),
+              pick,
+              h('a', { class: 'small', href: `#/jahresplan/${plan.id}/${slot.klass}` }, 'Ganzen Plan ansehen ›')))));
     } else add(h('p', { class: 'muted small' }, 'Laut Plan ist hier nichts mehr vorgesehen (Plan fertig oder Stunde frei).'), pick);
   }
   // Themenpool (z. B. Kreativgruppe)
@@ -88,6 +87,16 @@ export function lessonPlanSection(slot, rerender) {
       }, h('option', { value: '' }, 'Thema aus dem Pool …'), items.map((i) => h('option', { value: i.id }, `${poolStatus(i) === 'geplant' ? '◐ ' : ''}${i.title}`))) : null));
   }
   return box;
+}
+
+// Kurztext für den Kopf des (eingeklappten) Bausteins
+export function planHeadline(slot) {
+  const l = store.doc.lessons[slot.key] || {};
+  if (l.planOff) return 'zählt nicht';
+  const hit = planFor(slot.key);
+  if (hit?.row) return (l.planItem === hit.row.item.id ? '✓ ' : '') + hit.row.item.title;
+  const pool = slot.klass ? plansForClass(slot.klass, 'pool')[0] : null;
+  return pool ? `💡 ${pool.title}` : '';
 }
 
 // Heute: kurze Zeile in der Fokuskarte

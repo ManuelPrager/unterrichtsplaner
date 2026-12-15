@@ -46,16 +46,16 @@ export function openIdeaEditor(idea = null, preset = {}) {
   const i = idea ? { ...idea } : { text: '', details: '', subject: preset.subject || '', klass: preset.klass || '', star: false, reuse: false };
   const sel = (list, key, empty) => h('select', { onchange: (e) => (i[key] = e.target.value) },
     h('option', { value: '' }, empty), list.map((x) => h('option', { value: x.id, selected: i[key] === x.id }, x.name)));
-  const det = autoGrow(h('textarea', { rows: 4, value: i.details || '', placeholder: 'Ablauf, Material, Links, woher die Idee stammt …', oninput: (e) => (i.details = e.target.value) }));
+  const det = autoGrow(h('textarea', { rows: 4, value: i.details || '', oninput: (e) => (i.details = e.target.value) }));
   dialog(idea ? 'Idee bearbeiten' : 'Neue Idee',
-    h('label', { class: 'field' }, 'Überschrift', h('input', { value: i.text, required: true, placeholder: 'z. B. Passwort-Escape-Room', oninput: (e) => (i.text = e.target.value) })),
+    h('label', { class: 'field' }, 'Überschrift', h('input', { value: i.text, required: true, oninput: (e) => (i.text = e.target.value) })),
     h('label', { class: 'field' }, 'Details', det),
     h('div', { class: 'row gap8 wrap' },
       h('label', { class: 'field grow' }, 'Fach', sel(store.subjectList(), 'subject', 'alle Fächer')),
       h('label', { class: 'field grow' }, 'Klasse', sel(store.classList(), 'klass', 'alle Klassen'))),
     h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: i.star, onchange: (e) => (i.star = e.target.checked) }), '⭐ Favorit – steht immer oben und neben der Woche'),
     h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: i.reuse, onchange: (e) => (i.reuse = e.target.checked) }),
-      h('span', { class: 'stack' }, h('span', null, '♻ Immer wieder verwendbar'), h('span', { class: 'muted small' }, 'z. B. ein Spiel oder eine Methode – bleibt nach dem Übernehmen offen'))),
+      h('span', null, '♻ Immer wieder verwendbar')),
     h('div', { class: 'row gap8 end wrap' },
       idea ? h('button', { class: 'btn ghost danger', value: 'del', formnovalidate: true, onclick: () => { if (confirm('Idee löschen?')) store.save('ideas', { id: idea.id, deleted: true }, { render: true }); } }, 'Löschen') : null,
       h('span', { class: 'grow' }),
@@ -125,8 +125,8 @@ export function ideasPanel(wk, { mobile = false } = {}) {
   const shown = [...all.filter((i) => i.star), ...all.filter((i) => !i.star).slice(0, 3)].slice(0, 6);
   return h('aside', { class: 'ideas-panel panel stack gap8' },
     h('div', { class: 'row gap8 baseline' }, h('h2', { class: 'grow' }, '💡 Ideen'), h('a', { class: 'small', href: '#/ideen' }, `alle${all.length ? ' ' + all.length : ''} ›`)),
-    quickAdd({}, 'Idee notieren … (Enter)'),
-    shown.length ? h('p', { class: 'muted small' }, mobile ? 'Antippen → Details und „In eine Stunde …“' : '⭐ und neueste. Auf eine Stunde ziehen oder aufklappen → „In eine Stunde …“') : h('p', { class: 'muted small' }, 'Noch keine offenen Ideen.'),
+    quickAdd({}, '+ Idee'),
+    shown.length ? null : h('p', { class: 'muted small' }, 'Noch keine offenen Ideen.'),
     shown.map((i) => ideaCard(i, { draggable: !mobile })));
 }
 
@@ -137,7 +137,7 @@ export function lessonIdeasSection(slot) {
   const mine = list.filter((i) => i.klass === slot.klass);
   const rest = list.filter((i) => i.klass !== slot.klass);
   const box = h('div', { class: 'stack gap8' });
-  box.append(quickAdd({ klass: slot.klass, subject: slot.subject }, `Idee für ${klassLabel(slot.klass) || 'diese Klasse'} notieren … (Enter)`));
+  box.append(quickAdd({ klass: slot.klass, subject: slot.subject }, '+ Idee'));
   if (mine.length) box.append(h('div', { class: 'label' }, `Für ${klassLabel(slot.klass)}`), ...mine.map((i) => ideaCard(i, { slot })));
   if (rest.length) box.append(h('details', { class: 'small' }, h('summary', null, `Weitere passende Ideen (${rest.length})`), h('div', { class: 'stack gap6' }, rest.map((i) => ideaCard(i, { slot })))));
   if (!list.length) box.append(h('p', { class: 'muted small' }, 'Keine offenen Ideen für diese Klasse.'));
@@ -170,8 +170,7 @@ export function renderIdeas(root) {
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, [['offen', 'Offen'], ['eingeplant', 'Eingeplant'], ['umgesetzt', 'Umgesetzt'], ['alle', 'Alle']].map(([v, t]) =>
         h('button', { class: 'seg-btn' + (filt.status === v ? ' on' : ''), onclick: () => { filt.status = v; renderIdeas(root); } }, t, v !== 'alle' ? h('span', { class: 'muted' }, ` ${count(v)}`) : null))),
       sel(store.subjectList(), 'subject', 'alle Fächer'), sel(store.classList(), 'klass', 'alle Klassen'), search),
-    listEl,
-    h('p', { class: 'muted small' }, 'Aufklappen zeigt die Details. „In eine Stunde …“ fragt, wohin die Idee kommt (Thema, Kurznotiz, Notizen oder Ablauf) – nichts wird ungefragt überschrieben. Themenpools wie die Kreativgruppe findest du unter Jahresplan.')));
+    listEl));
 }
 
 // ── Notizen, die bleiben, bis sie erledigt oder gelöscht sind ──
@@ -183,7 +182,7 @@ export function memoPanel() {
     const list = Object.values(store.doc.memos).filter((m) => !m.deleted && m.text && (!m.done || (m.doneAt || 0) >= start.getTime()))
       .sort((a, b) => (a.done - b.done) || (a.createdAt || a.updatedAt || 0) - (b.createdAt || b.updatedAt || 0));
     const input = h('textarea', {
-      class: 'memo-input', rows: 1, placeholder: 'Notiz … (Enter)', 'aria-label': 'Neue Notiz',
+      class: 'memo-input', rows: 1, placeholder: '+ Notiz', 'aria-label': 'Neue Notiz',
       onkeydown: (e) => {
         if (e.key !== 'Enter' || e.shiftKey) return;
         e.preventDefault();
@@ -202,7 +201,7 @@ export function memoPanel() {
         h('input', { type: 'checkbox', checked: m.done, 'aria-label': 'erledigt', onchange: (e) => { store.save('memos', { id: m.id, done: e.target.checked, doneAt: e.target.checked ? Date.now() : null }); draw(); } }),
         h('textarea', { class: 'memo-text', rows: 1, value: m.text, 'aria-label': 'Notiz', onchange: (e) => { const t = e.target.value.trim(); store.save('memos', t ? { id: m.id, text: t } : { id: m.id, deleted: true }); if (!t) draw(); } }),
         h('button', { class: 'x-btn', 'aria-label': 'Notiz löschen', onclick: () => { if (confirm('Notiz löschen?')) { store.save('memos', { id: m.id, deleted: true }); draw(); } } }, '×'))),
-      !list.length ? h('p', { class: 'muted small' }, 'Bleiben stehen, bis du sie abhakst oder löschst.') : null);
+      null);
     for (const ta of box.querySelectorAll('textarea')) autoGrow(ta);
   };
   draw();

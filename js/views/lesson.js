@@ -1,5 +1,5 @@
 import { h, autoGrow, debounce, uid, toast, safeUrl, fmtSize } from '../util.js';
-import { store, slotTime, dayTiles, knownSchwerpunkte, knownRooms, previousHint, nextNo, moveLessons, lessonNos, slotFor, hasContent, copyLesson, COPY_FIELDS, fileUsedElsewhere } from '../store.js';
+import { store, slotTime, dayTiles, knownSchwerpunkte, knownRooms, previousHint, nextNo, moveLessons, lessonNos, slotFor, hasContent, copyLesson, COPY_FIELDS, fileUsedElsewhere, templateDiff, adoptTemplate } from '../store.js';
 import { parseYmd, weekKey, weekday, DAYS, DAYS_LONG, fmtDM, weekNo, mondayOf, addDays, ymd } from '../dates.js';
 import { subjectStyle, subjectLabel, klassLabel, klassChip, stufeText, periodText, timeText, svgIcon, isOneNote, notebookButton } from './common.js';
 import { dialog } from './dialogs.js';
@@ -7,7 +7,7 @@ import { deleteFile, attachFiles, fileDropZone } from '../files.js';
 import { makeDraggable } from '../drag.js';
 import { lessonIdeasSection, ideaList, fitsSlot, ideaStatus } from './ideas.js';
 import { BLOCKS, getLayout, saveLayout, foldOf, moveBlock, blockAvailable, HL_COLORS, colorOf } from './layout.js';
-import { lessonPlanSection } from './planblock.js';
+import { lessonPlanSection, planHeadline } from './planblock.js';
 import { freeOn } from '../ferien.js';
 
 const openMem = new Map();      // auf-/zugeklappte Bausteine (bis zum Neuladen)
@@ -50,17 +50,17 @@ export function renderLesson(root, date, period) {
     h('div', { class: 'row gap16 start' },
       h('div', { class: 'color-bar' }),
       h('div', { class: 'grow stack gap8' },
-        txt('thema', h('input', { class: 'title-input', placeholder: 'Thema der Stunde', value: l.thema || '', 'aria-label': 'Thema der Stunde' })),
+        txt('thema', h('input', { class: 'title-input', placeholder: 'Thema', value: l.thema || '', 'aria-label': 'Thema der Stunde' })),
         h('div', { class: 'row gap8 wrap' },
           h('span', { class: 'chip subject' }, subjectLabel(slot.subject, true)),
           klassChip(slot.klass, true),
           st ? h('span', { class: 'chip' }, st) : null,
           periods.length > 1 ? h('span', { class: 'chip' }, 'Doppelstunde') : null,
           h('label', { class: 'chip input-chip' }, 'Raum: ',
-            txt('raum', h('input', { list: 'rooms', value: slot.raum || '', placeholder: '–', size: 12 }))),
+            txt('raum', h('input', { list: 'rooms', value: slot.raum || '', placeholder: '', size: 12 }))),
           h('datalist', { id: 'rooms' }, knownRooms(doc).map((r) => h('option', { value: r }))),
           h('label', { class: 'chip input-chip' }, 'Schwerpunkt: ',
-            txt('schwerpunkt', h('input', { list: spList, value: l.schwerpunkt || '', placeholder: 'frei eingeben', size: 14 }))),
+            txt('schwerpunkt', h('input', { list: spList, value: l.schwerpunkt || '', placeholder: '', size: 14 }))),
           h('datalist', { id: spList }, knownSchwerpunkte(doc, slot.subject).map((s) => h('option', { value: s }))),
         ),
       ),
@@ -76,6 +76,7 @@ export function renderLesson(root, date, period) {
     periods.length > 1
       ? h('button', { class: 'btn ghost small', onclick: () => { write({ split: true, joinNext: false }); toast('Getrennt – nur diese Woche'); rerender(); } }, '✂ Doppelstunde trennen (diese Woche)')
       : entry.joinable ? h('button', { class: 'btn ghost small', onclick: () => { write({ joinNext: true, split: false }); rerender(); } }, `⛓ Mit der ${nextNo(doc, period)}. Stunde verbinden`) : null,
+    h('button', { class: 'btn ghost small', onclick: () => openGroupDialog(entry) }, '✎ Fach/Klasse ändern …'),
     h('button', { class: 'btn ghost small', onclick: () => openCopyDialog(entry) }, '⧉ In andere Klasse kopieren …'),
     h('button', { class: 'btn ghost small', onclick: () => openMoveDialog(entry, wk) }, 'Verschieben …'),
     h('label', { class: 'chk' },
@@ -88,6 +89,15 @@ export function renderLesson(root, date, period) {
     }, 'Zusatzstunde löschen') : null,
   );
 
+  // ── Weicht vom Stundenplan ab? ──
+  const diff = templateDiff(slot);
+  const grp = (sub, kl) => `${subjectLabel(sub)}${kl ? ' ' + klassLabel(kl) : ''}`;
+  const tplNote = diff ? h('div', { class: 'notice tpl-note' },
+    h('span', { class: 'grow' }, l.own ? 'Nur diese Stunde geändert. ' : 'Diese Stunde weicht vom Stundenplan ab. ',
+      'Laut Vorlage: ', h('b', null, grp(diff.subject, diff.klass)), '.'),
+    h('button', { class: 'btn small', onclick: () => adoptAndGo(entry, false) }, `Auf ${grp(diff.subject, diff.klass)} umstellen`),
+    hasContent(l) ? h('button', { class: 'btn ghost small', onclick: () => adoptAndGo(entry, true) }, 'Umstellen und Inhalt löschen') : null) : null;
+
   // ── Hinweis von letzter Stunde ──
   const prev = previousHint(doc, slot);
   const [pd, pp] = prev ? prev.key.split('_') : [];
@@ -96,7 +106,7 @@ export function renderLesson(root, date, period) {
     h('span', null, prev.text)) : null;
 
   // ── Planung ──
-  const ziel = autoGrow(txt('ziel', h('textarea', { rows: 2, placeholder: 'Was sollen die SuS am Ende können?', value: l.ziel || '' })));
+  const ziel = autoGrow(txt('ziel', h('textarea', { rows: 2, value: l.ziel || '' })));
 
   const ablaufWrap = h('div');
   const renderAblauf = () => {
@@ -107,7 +117,7 @@ export function renderLesson(root, date, period) {
     const updSum = () => (sumEl.textContent = sum() ? `Summe: ${sum()} von ${periods.length * 50} min` : '');
     updSum();
     const cellInput = (r, field, ph, cls) => h('input', {
-      class: cls || '', value: r[field] || '', placeholder: ph, 'aria-label': ph,
+      class: cls || '', value: r[field] || '', 'aria-label': ph,
       oninput: (e) => { r[field] = e.target.value; if (field === 'zeit') updSum(); save(); },
     });
     const table = h('table', { class: 't' },
@@ -137,7 +147,7 @@ export function renderLesson(root, date, period) {
     const list = lesson().todos || [];
     const save = (next) => write({ todos: next });
     const add = h('input', {
-      class: 'todo-new', placeholder: '+ To-do hinzufügen (Enter = speichern)', 'aria-label': 'Neues To-do', enterkeyhint: 'enter',
+      class: 'todo-new', placeholder: '+ To-do', 'aria-label': 'Neues To-do', enterkeyhint: 'enter',
       onkeydown: (e) => {
         if (e.key !== 'Enter') return;
         e.preventDefault();
@@ -155,10 +165,10 @@ export function renderLesson(root, date, period) {
   };
   renderTodos();
 
-  const kurz = autoGrow(txt('kurz', h('textarea', { rows: 1, class: 'kurz', placeholder: 'Steht auf der Kachel in der Woche', value: l.kurz || '' })));
-  const notizen = autoGrow(txt('notizen', h('textarea', { rows: 4, class: 'notes', placeholder: 'Ausführliche Notizen: Differenzierung, Ideen … (nur hier, nicht auf der Kachel)', value: l.notizen || '' })));
-  const material = txt('material', h('input', { placeholder: 'z. B. Laptopwagen 2, AB Passwörter', value: l.material || '' }));
-  const hue = txt('hue', h('input', { placeholder: 'Hausübung', value: l.hue || '' }));
+  const kurz = autoGrow(txt('kurz', h('textarea', { rows: 1, class: 'kurz', value: l.kurz || '' })));
+  const notizen = autoGrow(txt('notizen', h('textarea', { rows: 4, class: 'notes', value: l.notizen || '' })));
+  const material = txt('material', h('input', { value: l.material || '' }));
+  const hue = txt('hue', h('input', { value: l.hue || '' }));
 
   // Stunde vorbei (oder Notiz schon da)? Dann „Nach der Stunde“ oben, sonst unten
   const endT = slotTime(doc, periods[periods.length - 1])?.end || '23:59';
@@ -170,7 +180,7 @@ export function renderLesson(root, date, period) {
   const ablaufFilled = (l.ablauf || []).some((r) => r.zeit || r.phase || r.inhalt || r.material);
   const planSec = lessonPlanSection(slot, rerender);
   const blocks = {
-    plan: planSec ? { body: () => planSec, filled: true, cls: 'plan-box' } : null,
+    plan: planSec ? { body: () => planSec, filled: false, cls: 'plan-box', extra: planHeadline(slot) } : null,
     kurz: { body: () => kurz, filled: Boolean(l.kurz) },
     ziel: { body: () => ziel, filled: Boolean(l.ziel) },
     notizen: { body: () => notizen, filled: Boolean(l.notizen) },
@@ -192,7 +202,7 @@ export function renderLesson(root, date, period) {
     const col = colorOf(lay, id);
     const paint = h('button', { type: 'button', class: 'hl-btn' + (col ? ' set hl-' + col : ''), title: `Farbe für „${info.label}“ wählen`, 'aria-label': `Farbe für ${info.label} wählen`,
       onclick: (e) => { e.preventDefault(); e.stopPropagation(); pickColor(id, lay, rerender); } });
-    const title = [grip, h('h2', { class: 'label' }, info.label), info.hint ? h('span', { class: 'muted small blk-hint' }, info.hint) : null, h('span', { class: 'grow' }), paint];
+    const title = [grip, h('h2', { class: 'label' }, info.label), b.extra ? h('span', { class: 'blk-extra' }, b.extra) : null, h('span', { class: 'grow' }), paint];
     const cls = `lblock b-${id}${b.cls ? ' ' + b.cls : ''}${col ? ' hl hl-' + col : ''}`;
     const mode = foldOf(lay, id);
     let el;
@@ -222,10 +232,70 @@ export function renderLesson(root, date, period) {
   const side = h('div', { class: 'lesson-side stack gap16' + (sideBlocks.length ? '' : ' empty'), 'data-drop': 'col:side' },
     ...sideBlocks, sideBlocks.length ? null : h('div', { class: 'side-drop' }, 'hierher ziehen'));
 
-  const page = h('section', { class: 'page lesson' }, nav, head, actions, h('div', { class: 'lesson-cols' }, planning, side));
+  const page = h('section', { class: 'page lesson' }, nav, head, actions, tplNote, h('div', { class: 'lesson-cols' }, planning, side));
   // Datei irgendwo auf die Seite ziehen = an diese Stunde hängen
   fileDropZone(page, async (files) => { if (await attachFiles(slot, files, (t) => t && toast(t))) { toast('Angehängt'); rerender(); } });
   root.replaceChildren(page);
+}
+
+function adoptAndGo(entry, clear) {
+  const { slot } = entry;
+  if (clear && !confirm('Den Inhalt dieser Stunde löschen und Fach/Klasse laut Stundenplan übernehmen?')) return;
+  const own = Boolean(slot.lesson?.own);
+  const r = adoptTemplate(slot, { clear });
+  // War es eine selbst angelegte Doppelstunde, auch die 2. Stunde zurückstellen
+  const s2 = entry.second;
+  if (own && s2) {
+    const fresh = slotFor(store.doc, s2.date, s2.period);
+    if (fresh?.lesson?.own || (fresh?.lesson?.extra && !fresh.base)) {
+      if (fresh.base) adoptTemplate(fresh); else store.setLesson(fresh.key, { deleted: true });
+    }
+  }
+  toast(r === 'merged' ? 'Umgestellt – der Inhalt steht jetzt in der Doppelstunde' : 'Umgestellt – wie im Stundenplan');
+  store.emit({ local: true });
+}
+
+// Fach/Klasse nur für diese Stunde ändern (optional: mit der nächsten Stunde zur Doppelstunde)
+function openGroupDialog(entry) {
+  const doc = store.doc;
+  const { slot, periods } = entry;
+  const subjects = store.subjectList();
+  const classes = store.classList();
+  let subject = slot.subject, klass = slot.klass || '';
+  const n = nextNo(doc, periods[periods.length - 1]);
+  let dbl = periods.length > 1;
+  const nextSlot = n ? slotFor(doc, slot.date, n) : null;
+  const nextInfo = nextSlot ? ` (dort steht jetzt ${subjectLabel(nextSlot.subject)} ${klassLabel(nextSlot.klass)})` : '';
+  dialog('Fach/Klasse dieser Stunde',
+    h('p', { class: 'muted small' }, 'Gilt nur für diese eine Stunde. Für jede Woche: im Stundenplan (Vorlage A/B) ändern.'),
+    h('label', { class: 'field' }, 'Fach', h('select', { onchange: (e) => (subject = e.target.value) }, subjects.map((x) => h('option', { value: x.id, selected: x.id === subject }, x.name)))),
+    h('label', { class: 'field' }, 'Klasse', h('select', { onchange: (e) => (klass = e.target.value) }, h('option', { value: '', selected: !klass }, '– keine –'), classes.map((c) => h('option', { value: c.id, selected: c.id === klass }, c.name)))),
+    periods.length === 1 && n ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: dbl, onchange: (e) => (dbl = e.target.checked) }), `Doppelstunde mit der ${n}. Stunde${nextInfo}`) : null,
+    h('div', { class: 'row gap8 end' },
+      h('button', { class: 'btn ghost', value: 'cancel' }, 'Abbrechen'),
+      h('button', { class: 'btn', value: 'ok', onclick: (e) => {
+        const cur = store.doc.lessons[slot.key] || {};
+        const onTpl = slot.base && slot.base.subject === subject && (slot.base.klass || '') === klass;
+        if (periods.length === 1 && dbl && n) {
+          const nl = nextSlot?.lesson || {};
+          if (nextSlot && hasContent(nl) && !(nextSlot.subject === subject && (nextSlot.klass || '') === klass)
+            && !confirm(`In der ${n}. Stunde steht schon etwas (${subjectLabel(nextSlot.subject)} ${klassLabel(nextSlot.klass)}${nl.thema ? ': ' + nl.thema : ''}). Trotzdem zur Doppelstunde machen? Der Inhalt bleibt gespeichert und taucht wieder auf, wenn du die Doppelstunde trennst.`)) { e.preventDefault(); return; }
+          store.setLesson(`${slot.date}_${n}`, { ...(nextSlot?.lesson || {}), deleted: false, hidden: false, subject, klass, own: true, extra: !nextSlot?.base });
+        }
+        if (periods.length > 1 && entry.second) {
+          const s2 = entry.second;
+          const on2 = s2.base && s2.base.subject === subject && (s2.base.klass || '') === klass;
+          const p2 = { ...(store.doc.lessons[s2.key] || {}), deleted: false, subject, klass, own: !on2 };
+          if (on2) delete p2.own;
+          store.setLesson(s2.key, p2);
+        }
+        const patch = { ...cur, deleted: false, subject, klass, own: !onTpl };
+        if (periods.length === 1 && dbl && n) { patch.joinNext = true; patch.split = false; }
+        if (onTpl) delete patch.own;
+        store.setLesson(slot.key, patch);
+        toast('Geändert – nur diese Stunde');
+        store.emit({ local: true });
+      } }, 'Speichern')));
 }
 
 // Stunden eines Tages (an schulfreien Tagen nur solche mit Inhalt)
@@ -313,9 +383,9 @@ function linksCard(slot, write, lesson, rerender) {
       setLinks([...links, { id: uid(), url: u, title: title || (isOneNote(u) ? 'OneNote-Seite' : u.replace(/^https?:\/\//, '').slice(0, 60)) }]);
     },
   },
-  h('input', { placeholder: 'Link einfügen (Web, OneNote, OneDrive …)', 'aria-label': 'Link-Adresse', oninput: (e) => (url = e.target.value) }),
+  h('input', { placeholder: 'Link einfügen', 'aria-label': 'Link-Adresse', oninput: (e) => (url = e.target.value) }),
   h('div', { class: 'row gap6' },
-    h('input', { class: 'grow', placeholder: 'Bezeichnung (optional)', 'aria-label': 'Bezeichnung', oninput: (e) => (title = e.target.value.trim()) }),
+    h('input', { class: 'grow', placeholder: 'Bezeichnung', 'aria-label': 'Bezeichnung', oninput: (e) => (title = e.target.value.trim()) }),
     h('button', { class: 'btn small' }, 'Hinzufügen')));
 
   const fileRows = files.map((f) => h('div', { class: 'att-row' },
@@ -349,8 +419,6 @@ function linksCard(slot, write, lesson, rerender) {
     h('div', { class: 'divider' }),
     fileRows.length ? h('div', { class: 'stack gap4' }, fileRows) : null,
     drop,
-    demo ? h('p', { class: 'muted small' }, 'Dateien anhängen geht nach der Anmeldung – sie werden in deinem OneDrive gespeichert.') : null,
-    h('p', { class: 'muted small' }, 'OneNote: In OneNote rechts auf die Seite klicken → „Link zur Seite kopieren“ und hier einfügen.'),
   );
 }
 
@@ -524,11 +592,9 @@ function afterSection(doc, write, lesson, past) {
   const w = debounce((v) => write({ nachher: v }), 400);
   const ta = autoGrow(h('textarea', {
     rows: 3, class: 'after-notes', value: lesson().nachher || '', 'aria-label': 'Notizen nach der Stunde',
-    placeholder: 'Wie lief es? Wo seid ihr stehen geblieben? Was fehlt noch? – erscheint bei der nächsten Stunde dieser Klasse',
     oninput: (e) => w(e.target.value), onchange: (e) => { w.cancel(); write({ nachher: e.target.value }); },
   }));
   return h('div', { class: 'stack gap10' + (past ? ' past' : '') },
     ta,
-    fieldsWrap,
-    h('a', { class: 'link-btn', href: '#/einstellungen#reflexion' }, 'Auswahlfelder anpassen'));
+    fieldsWrap);
 }
