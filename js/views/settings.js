@@ -5,7 +5,7 @@ import { tileOptions } from './week.js';
 import { ferienList, DEFAULT_FERIEN } from '../ferien.js';
 import { currentAccount, logout } from '../auth.js';
 import { getTheme, setTheme } from '../theme.js';
-import { syncNow, isDirty } from '../sync.js';
+import { syncNow, isDirty, saveNow } from '../sync.js';
 
 export function renderSettings(root) {
   const doc = store.doc;
@@ -202,9 +202,9 @@ export function renderSettings(root) {
         class: 'btn danger', onclick: async () => {
           const msg = store.mode === 'demo' ? 'Demo beenden und Demo-Daten löschen?' : 'Abmelden? Die auf diesem Gerät gespeicherte Kopie wird gelöscht (in OneDrive bleibt alles).';
           if (!confirm(msg)) return;
-          if (store.mode !== 'demo' && isDirty()) {
-            await syncNow();
-            if (isDirty() && !confirm('Noch nicht alles ist in OneDrive gespeichert (offline?). Trotzdem abmelden? Ungespeicherte Änderungen gehen dann verloren.')) return;
+          if (store.mode !== 'demo') {
+            const ok = await saveNow();
+            if (!ok && !confirm('Noch nicht alles ist in OneDrive gespeichert (offline?). Trotzdem abmelden? Ungespeicherte Änderungen gehen dann verloren.')) return;
           }
           store.clearLocal();
           await logout();

@@ -1,6 +1,5 @@
 import { h, debounce, CLASS_COLORS, toast, safeUrl, autoGrow } from '../util.js';
 import { dialog } from './dialogs.js';
-import { tilePlanHint } from './planblock.js';
 import { attachFiles, fileDropZone } from '../files.js';
 import { feature } from './layout.js';
 import { store, hasContent, slotTime, stufeOf, previousHint } from '../store.js';
@@ -198,7 +197,6 @@ export function lessonTile(entry, { today = false, mobile = false } = {}) {
       onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
     })));
   }
-  { const ph = tilePlanHint(slot, l); if (ph) tile.appendChild(ph); }
   if (opt.notizen) {
     const rows = Math.max(1, Math.min(8, Number(opt.zeilen) || 3)) + (double ? 1 : 0);
     // wächst mit dem Text (bis „Zeilen“) – der freie Platz darunter öffnet die Stunde
