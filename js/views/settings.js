@@ -1,4 +1,4 @@
-import { h, uid, toast, SUBJECT_COLORS, CLASS_COLORS, getStart, setStart } from '../util.js';
+import { h, uid, toast, SUBJECT_COLORS, CLASS_COLORS, getStart, setStart, VERSION } from '../util.js';
 import { store, normalize, merge, DEFAULT_REFLECTION, DEFAULT_TIMESLOTS, stufeOf } from '../store.js';
 import { klassColor, pickOneNoteLink } from './common.js';
 import { tileOptions } from './week.js';
@@ -198,6 +198,7 @@ export function renderSettings(root) {
     card('Konto & Gerät',
       h('p', null, acc ? `Angemeldet als ${acc.username}` : 'Nicht angemeldet'),
       h('p', { class: 'muted small' }, modeText),
+      h('p', { class: 'muted small' }, `App-Version ${VERSION}`),
       h('button', {
         class: 'btn danger', onclick: async () => {
           const msg = store.mode === 'demo' ? 'Demo beenden und Demo-Daten löschen?' : 'Abmelden? Die auf diesem Gerät gespeicherte Kopie wird gelöscht (in OneDrive bleibt alles).';

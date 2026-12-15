@@ -9,6 +9,7 @@ import { lessonIdeasSection, ideaList, fitsSlot, ideaStatus } from './ideas.js';
 import { BLOCKS, getLayout, saveLayout, foldOf, moveBlock, blockAvailable, HL_COLORS, colorOf } from './layout.js';
 import { lessonPlanSection, planHeadline } from './planblock.js';
 import { freeOn } from '../ferien.js';
+import { susBlock, susFilled } from './sus.js';
 
 const openMem = new Map();      // auf-/zugeklappte Bausteine (bis zum Neuladen)
 
@@ -43,32 +44,37 @@ export function renderLesson(root, date, period) {
   // ── Kopf ──
   const spList = 'sp-list';
   const st = stufeText(slot.klass);
-  const head = h('header', { class: 'lesson-head', style: subjectStyle(slot.subject) },
+  // Läuft die Stunde gerade? → Restzeit im Kopf
+  const tStart = slotTime(doc, periods[0])?.start, tEnd = slotTime(doc, periods[periods.length - 1])?.end;
+  const mins = (hm) => { const [a, b] = String(hm).split(':').map(Number); return a * 60 + b; };
+  const nowD0 = new Date();
+  const nowMin = nowD0.getHours() * 60 + nowD0.getMinutes();
+  const running = tStart && tEnd && slot.date === ymd(nowD0) && mins(tStart) <= nowMin && nowMin < mins(tEnd) && !l.entfaellt;
+  const progress = running ? h('div', { class: 'hero-progress' },
+    h('div', { class: 'hero-bar' }, h('div', { style: { width: `${Math.round(((nowMin - mins(tStart)) / (mins(tEnd) - mins(tStart))) * 100)}%` } })),
+    h('b', null, `noch ${mins(tEnd) - nowMin} min`)) : null;
+
+  const nav = lessonNav(doc, date, slot.key);
+  const head = h('header', { class: 'lesson-hero lesson-head', style: subjectStyle(slot.subject) },
+    nav,
     h('div', { class: 'crumbs' },
       h('a', { href: `#/woche/${wk}` }, `KW ${weekNo(wk)}${ab ? ' · ' + ab + '-Woche' : ''}`),
-      ' › ', `${DAYS_LONG[weekday(d) - 1]} ${fmtDM(d)} › ${periodText(periods)} · ${timeText(doc, periods)}`),
-    h('div', { class: 'row gap16 start' },
-      h('div', { class: 'color-bar' }),
-      h('div', { class: 'grow stack gap8' },
-        txt('thema', h('input', { class: 'title-input', placeholder: 'Thema', value: l.thema || '', 'aria-label': 'Thema der Stunde' })),
-        h('div', { class: 'row gap8 wrap' },
-          h('span', { class: 'chip subject' }, subjectLabel(slot.subject, true)),
-          klassChip(slot.klass, true),
-          st ? h('span', { class: 'chip' }, st) : null,
-          periods.length > 1 ? h('span', { class: 'chip' }, 'Doppelstunde') : null,
-          h('label', { class: 'chip input-chip' }, 'Raum: ',
-            txt('raum', h('input', { list: 'rooms', value: slot.raum || '', placeholder: '', size: 12 }))),
-          h('datalist', { id: 'rooms' }, knownRooms(doc).map((r) => h('option', { value: r }))),
-          h('label', { class: 'chip input-chip' }, 'Schwerpunkt: ',
-            txt('schwerpunkt', h('input', { list: spList, value: l.schwerpunkt || '', placeholder: '', size: 14 }))),
-          h('datalist', { id: spList }, knownSchwerpunkte(doc, slot.subject).map((s) => h('option', { value: s }))),
-        ),
-      ),
-    ),
+      ' › ', `${DAYS_LONG[weekday(d) - 1]} ${fmtDM(d)} › ${periodText(periods)} · ${timeText(doc, periods)}`,
+      running ? h('span', { class: 'now-badge' }, 'JETZT') : null),
+    txt('thema', h('input', { class: 'title-input', placeholder: 'Thema', value: l.thema || '', 'aria-label': 'Thema der Stunde' })),
+    h('div', { class: 'row gap8 wrap hero-chips' },
+      h('span', { class: 'chip subject' }, subjectLabel(slot.subject, true)),
+      klassChip(slot.klass, true),
+      st ? h('span', { class: 'chip' }, st) : null,
+      periods.length > 1 ? h('span', { class: 'chip' }, 'Doppelstunde') : null,
+      h('label', { class: 'chip input-chip' }, 'Raum: ',
+        txt('raum', h('input', { list: 'rooms', value: slot.raum || '', placeholder: '', size: 12 }))),
+      h('datalist', { id: 'rooms' }, knownRooms(doc).map((r) => h('option', { value: r }))),
+      h('label', { class: 'chip input-chip' }, 'Schwerpunkt: ',
+        txt('schwerpunkt', h('input', { list: spList, value: l.schwerpunkt || '', placeholder: '', size: 14 }))),
+      h('datalist', { id: spList }, knownSchwerpunkte(doc, slot.subject).map((s) => h('option', { value: s })))),
+    progress,
   );
-
-  // ── Blättern: Stunden des Tages + vorige/nächste Stunde ──
-  const nav = lessonNav(doc, date, slot.key);
 
   // ── Aktionen ──
   const actions = h('div', { class: 'row gap8 wrap lesson-actions' },
@@ -116,22 +122,37 @@ export function renderLesson(root, date, period) {
     const sumEl = h('span', { class: 'muted small' });
     const updSum = () => (sumEl.textContent = sum() ? `Summe: ${sum()} von ${periods.length * 50} min` : '');
     updSum();
+    // Uhrzeit je Zeile (ab Stundenbeginn aufsummiert); laufende Phase hervorheben
+    const clocks = rows.map(() => h('td', { class: 'uhr' }));
+    const trs = [];
+    const updClock = () => {
+      if (!tStart) return;
+      let t = mins(tStart);
+      rows.forEach((r, i) => {
+        const len = parseInt(r.zeit, 10) || 0;
+        clocks[i].textContent = `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+        trs[i]?.classList.toggle('now-row', Boolean(running && len && t <= nowMin && nowMin < t + len));
+        t += len;
+      });
+    };
     const cellInput = (r, field, ph, cls) => h('input', {
       class: cls || '', value: r[field] || '', 'aria-label': ph,
-      oninput: (e) => { r[field] = e.target.value; if (field === 'zeit') updSum(); save(); },
+      oninput: (e) => { r[field] = e.target.value; if (field === 'zeit') { updSum(); updClock(); } save(); },
     });
     const table = h('table', { class: 't' },
       h('thead', null, h('tr', null,
-        h('th', { scope: 'col', class: 'w-zeit' }, 'Zeit'), h('th', { scope: 'col', class: 'w-phase' }, 'Phase'),
+        h('th', { scope: 'col', class: 'w-uhr' }, 'Uhr'), h('th', { scope: 'col', class: 'w-zeit' }, 'min'), h('th', { scope: 'col', class: 'w-phase' }, 'Phase'),
         h('th', { scope: 'col' }, 'Inhalt'), h('th', { scope: 'col', class: 'w-mat' }, 'Material'), h('th', { scope: 'col', class: 'w-x' }, h('span', { class: 'sr' }, 'Löschen')))),
-      h('tbody', null, rows.map((r, i) => h('tr', null,
+      h('tbody', null, rows.map((r, i) => (trs[i] = h('tr', null,
+        clocks[i],
         h('td', null, cellInput(r, 'zeit', 'min', 'num')),
         h('td', null, cellInput(r, 'phase', 'Phase')),
         h('td', null, cellInput(r, 'inhalt', 'Inhalt')),
         h('td', null, cellInput(r, 'material', 'Material')),
         h('td', null, h('button', { class: 'x-btn', 'aria-label': 'Zeile löschen', onclick: () => { save.cancel(); rows.splice(i, 1); write({ ablauf: rows }); renderAblauf(); } }, '×')),
-      ))),
+      )))),
     );
+    updClock();
     ablaufWrap.replaceChildren(
       h('div', { class: 'table-scroll' }, table),
       h('div', { class: 'row gap16' },
@@ -190,6 +211,7 @@ export function renderLesson(root, date, period) {
     hue: { body: () => hue, filled: Boolean(l.hue) },
     after: { body: () => after, filled: Boolean(l.nachher || Object.values(l.refl?.values || {}).some(Boolean)), cls: 'after-box' },
     links: { body: () => linksCard(slot, write, lesson, rerender), filled: (l.links || []).length + (l.files || []).length > 0 },
+    sus: slot.subject !== 'adm' ? { body: () => susBlock(slot), filled: susFilled(slot), cls: 'sus-box' } : null,
     ideen: slot.subject && slot.subject !== 'adm' ? { body: () => lessonIdeasSection(slot), filled: ideaList().some((i) => i.klass === slot.klass && fitsSlot(i, slot) && ideaStatus(i) === 'offen'), cls: 'ideas-box' } : null,
   };
   const lay = getLayout();
@@ -232,7 +254,7 @@ export function renderLesson(root, date, period) {
   const side = h('div', { class: 'lesson-side stack gap16' + (sideBlocks.length ? '' : ' empty'), 'data-drop': 'col:side' },
     ...sideBlocks, sideBlocks.length ? null : h('div', { class: 'side-drop' }, 'hierher ziehen'));
 
-  const page = h('section', { class: 'page lesson' }, nav, head, actions, tplNote, h('div', { class: 'lesson-cols' }, planning, side));
+  const page = h('section', { class: 'page lesson' }, head, actions, tplNote, h('div', { class: 'lesson-cols' }, planning, side));
   // Datei irgendwo auf die Seite ziehen = an diese Stunde hängen
   fileDropZone(page, async (files) => { if (await attachFiles(slot, files, (t) => t && toast(t))) { toast('Angehängt'); rerender(); } });
   root.replaceChildren(page);

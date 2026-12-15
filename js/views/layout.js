@@ -16,6 +16,7 @@ export const BLOCKS = {
   after: { label: 'Nach der Stunde', hint: '↩ erscheint bei der nächsten Stunde dieser Klasse' },
   links: { label: 'Links & Anhänge', hint: '' },
   ideen: { label: 'Ideen', hint: 'passend zu Klasse und Fach', feature: 'ideen' },
+  sus: { label: 'SuS-Notizen', hint: 'nur mit Kürzel', feature: 'susnotizen' },
 };
 
 export const FOLD = [
@@ -28,10 +29,10 @@ export const FOLD = [
 export const DEFAULT_LAYOUT = {
   v: 2,
   main: ['kurz', 'ziel', 'notizen', 'ablauf', 'todos', 'material', 'hue'],
-  side: ['links', 'ideen', 'after', 'plan'],
+  side: ['links', 'ideen', 'after', 'sus', 'plan'],
   hidden: [],
-  fold: { ablauf: 'auto', ideen: 'auto', plan: 'zu' },
-  colors: { after: 'orange' },
+  fold: { ablauf: 'auto', ideen: 'auto', plan: 'zu', sus: 'auto' },
+  colors: { after: 'orange', kurz: 'gelb' },
 };
 
 // Farben zum Hervorheben einzelner Felder in der Detailansicht
@@ -57,7 +58,8 @@ export function getLayout(doc = store.doc) {
   for (const id of Object.keys(BLOCKS)) {
     if (seen.has(id)) continue;
     if (id === 'plan') out.side.unshift(id); // neu: oben rechts
-    else (DEFAULT_LAYOUT.side.includes(id) ? out.side : out.main).push(id);
+    else if (DEFAULT_LAYOUT.side.includes(id)) { const i = out.side.indexOf('plan'); if (i >= 0) out.side.splice(i, 0, id); else out.side.push(id); }
+    else out.main.push(id);
   }
   return out;
 }
@@ -96,6 +98,7 @@ export const FEATURES = [
   ['termine', 'Termine', 'Zeile über den Stunden und unter „Heute“'],
   ['countdown', 'Ferien-Countdown', 'unter „Heute“ und in der Woche'],
   ['reflexion', 'Kurz-Rückblick unter „Heute“', 'nach jeder Stunde: kurz notieren'],
+  ['susnotizen', 'SuS-Notizen', 'nur mit Kürzeln – pro Stunde und pro Klasse'],
 ];
 
 export const feature = (key, doc = store.doc) => (doc.settings.features || {})[key] !== false;

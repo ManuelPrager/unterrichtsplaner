@@ -42,19 +42,24 @@ export function renderWeek(root, wk) {
     onclick: () => store.setWeek(wk, { ab: v }, { render: true }),
   }, v);
 
+  const isNow = weekKey(new Date()) === wk;
   const header = h('header', { class: 'week-head' },
-    h('a', { class: 'icon-btn', href: `#/woche/${shiftWeek(wk, -1)}`, 'aria-label': 'Vorige Woche' }, '‹'),
-    h('div', { class: 'week-title' },
-      h('div', { class: 'row gap8 wrap' },
-        h('h1', null, `KW ${weekNo(wk)} · ${weekRangeLabel(wk)}`),
-        h('div', { class: 'seg', role: 'group', 'aria-label': 'A- oder B-Woche' }, abBtn('A'), abBtn('B')),
-        h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: meta.ferien, onchange: (e) => store.setWeek(wk, { ferien: e.target.checked }, { render: true }) }), 'Ferien'),
-      ),
-      h('div', { class: 'muted small row gap12 wrap' }, meta.ferien ? h('span', null, 'Ferienwoche') : total ? h('span', { title: 'Stunden, die du als fertig geplant abgehakt hast' }, `✓ ${planned} von ${total}`) : null, feature('countdown') ? countdownLine(todayStr) : null),
-    ),
-    h('a', { class: 'icon-btn', href: `#/woche/${shiftWeek(wk, 1)}`, 'aria-label': 'Nächste Woche' }, '›'),
-    weekKey(new Date()) !== wk ? h('a', { class: 'btn ghost small', href: `#/woche/${weekKey(new Date())}` }, 'Heute') : null,
+    h('div', { class: 'week-title stack gap4' },
+      h('div', { class: 'row gap8 center wrap' },
+        h('span', { class: 'label' }, `KW ${weekNo(wk)}`),
+        h('div', { class: 'seg small', role: 'group', 'aria-label': 'A- oder B-Woche' }, abBtn('A'), abBtn('B')),
+        h('label', { class: 'chk small' }, h('input', { type: 'checkbox', checked: meta.ferien, onchange: (e) => store.setWeek(wk, { ferien: e.target.checked }, { render: true }) }), 'Ferien')),
+      h('h1', null, weekRangeLabel(wk))),
+    h('div', { class: 'week-nav row gap6' },
+      h('a', { class: 'icon-btn', href: `#/woche/${shiftWeek(wk, -1)}`, 'aria-label': 'Vorige Woche' }, '‹'),
+      h('a', { class: 'btn ghost small' + (isNow ? ' is-now' : ''), href: `#/woche/${weekKey(new Date())}` }, 'Heute'),
+      h('a', { class: 'icon-btn', href: `#/woche/${shiftWeek(wk, 1)}`, 'aria-label': 'Nächste Woche' }, '›')),
     h('div', { class: 'grow' }),
+    meta.ferien || total || feature('countdown') ? h('div', { class: 'week-stats' },
+      meta.ferien ? h('span', null, 'Ferienwoche') : total ? h('div', { class: 'stack gap4', title: 'Stunden, die du als fertig geplant abgehakt hast' },
+        h('span', null, h('b', null, `${planned} von ${total}`), ' fertig geplant'),
+        h('div', { class: 'week-bar' }, h('div', { style: { width: `${Math.round((planned / total) * 100)}%` } }))) : null,
+      feature('countdown') ? countdownLine(todayStr) : null) : null,
     feature('termine') ? h('button', { class: 'btn ghost small', onclick: () => openEventDialog(days.find((x) => x.date === todayStr)?.date || days[0].date) }, '+ Termin') : null,
     h('button', { class: 'btn ghost small hide-mobile', onclick: openTileDialog }, 'Kachel anpassen'),
   );
@@ -124,8 +129,10 @@ function desktopGrid(wk, days, meta, todayStr) {
   }
   days.forEach(({ d, date }) => {
     const today = date === todayStr;
-    grid.appendChild(at(h('div', { class: 'day-head' + (today ? ' today' : '') }, `${DAYS[d - 1].toUpperCase()} ${fmtDM(addDays(mondayOf(wk), d - 1))}${today ? ' · heute' : ''}`), d + 1, 1));
+    if (today) grid.prepend(at(h('div', { class: 'today-col', 'aria-hidden': 'true' }), d + 1, 1, -1));
+    grid.appendChild(at(h('div', { class: 'day-head' + (today ? ' today' : '') }, h('b', null, DAYS[d - 1]), ' ', h('span', null, fmtDM(addDays(mondayOf(wk), d - 1))), today ? h('span', { class: 'today-chip' }, 'heute') : null), d + 1, 1));
   });
+  const nowHm = (() => { const n = new Date(); return `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`; })();
   for (const t of vis) {
     if (t.type === 'lesson') {
       grid.appendChild(at(h('div', { class: 'time-cell' }, h('b', null, `${t.no}.`), h('span', null, t.start), h('span', { class: 'end' }, t.end)), 1, rowOf[t.no]));
@@ -143,6 +150,13 @@ function desktopGrid(wk, days, meta, todayStr) {
       entry.periods.forEach((p) => taken.add(p));
       const tile = lessonTile(entry, { today: date === todayStr });
       tile.dataset.drop = entry.slot.key;
+      if (date === todayStr) {
+        const a = vis.find((t) => t.no === entry.periods[0]), b = vis.find((t) => t.no === entry.periods[entry.periods.length - 1]);
+        if (a && b && a.start <= nowHm && nowHm < b.end && !entry.slot.lesson?.entfaellt) {
+          tile.classList.add('now');
+          tile.querySelector('.tile-head')?.insertBefore(h('span', { class: 'now-badge' }, 'JETZT'), tile.querySelector('.tile-head .grow'));
+        }
+      }
       at(tile, col, rowOf[entry.periods[0]], rowOf[entry.periods[entry.periods.length - 1]] + 1);
       const head = tile.querySelector('.tile-head');
       makeDraggable(head, tile, (target) => dropLesson(entry, target.dataset.drop));
